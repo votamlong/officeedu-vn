@@ -13,7 +13,8 @@
     "install:all": "npm install --prefix server && npm install --prefix client",
     "dev:server": "node --watch server/src/index.js",
     "dev:client": "npm run dev --prefix client",
-    "build": "npm run build --prefix client",
+    "build": "node scripts/build-static.mjs",
+    "build:local": "npm run build --prefix client",
     "start": "node server/src/index.js",
     "seed": "node server/src/seed.js",
     "test": "node server/tests/runTests.js"
