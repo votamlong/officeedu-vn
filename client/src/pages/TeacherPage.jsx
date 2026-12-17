@@ -1,0 +1,438 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Download,
+  FilePlus2,
+  FolderUp,
+  Pencil,
+  Plus,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { APP_COLORS, DRIVE_FOLDERS, GRADES, LEVELS } from '@shared/constants.js';
+import { api } from '../services/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
+
+export default function TeacherPage() {
+  const { user } = useAuth();
+  const [tab, setTab] = useState('students');
+  const [students, setStudents] = useState([]);
+  const [exercises, setExercises] = useState([]);
+  const [folders, setFolders] = useState([]);
+
+  const [gradeFilter, setGradeFilter] = useState('');
+  const [classFilter, setClassFilter] = useState('');
+  const [notice, setNotice] = useState('');
+
+  // Material upload
+  const [uploadFolder, setUploadFolder] = useState(DRIVE_FOLDERS[0].id);
+  const [uploadFile, setUploadFile] = useState(null);
+
+  // Exercise modal/form
+  const [editingEx, setEditingEx] = useState(null);
+  const [exForm, setExForm] = useState({
+    title: '',
+    app: 'word',
+    grade: 7,
+    level: 'co-ban',
+    folderId: '02-WORD-CO-BAN-VA-NANG-CAO',
+    description: '',
+    xpReward: 80,
+    durationMinutes: 20,
+    tasksText: 'Trình bày văn bản chuẩn phông chữ Times New Roman',
+  });
+
+  const loadStudents = async () => {
+    const data = await api.getTeacherStudents({ grade: gradeFilter, className: classFilter });
+    setStudents(data.students || []);
+  };
+
+  const loadExercises = async () => {
+    const data = await api.getExercises();
+    setExercises(data.exercises || []);
+  };
+
+  const loadMaterials = async () => {
+    const data = await api.getMaterials();
+    setFolders(data.folders || []);
+  };
+
+  useEffect(() => {
+    if (user?.role === 'teacher') {
+      loadStudents();
+      loadExercises();
+      loadMaterials();
+    }
+  }, [user, gradeFilter, classFilter]);
+
+  if (!user || user.role !== 'teacher') {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16 text-center">
+        <p className="font-display text-lg font-bold text-slate-800">
+          Khu vực dành riêng cho tài khoản Giáo viên Tin học.
+        </p>
+        <p className="mt-1 text-sm text-slate-500">Hãy đăng nhập bằng tài khoản giáo viên (giaovien / 123456).</p>
+      </div>
+    );
+  }
+
+  const handleSaveExercise = async (e) => {
+    e.preventDefault();
+    const payload = {
+      title: exForm.title,
+      app: exForm.app,
+      grade: Number(exForm.grade),
+      level: exForm.level,
+      folderId: exForm.folderId,
+      description: exForm.description,
+      xpReward: Number(exForm.xpReward),
+      durationMinutes: Number(exForm.durationMinutes),
+      tasks: exForm.tasksText.split('\n').map((s) => s.trim()).filter(Boolean),
+    };
+    if (editingEx) {
+      await api.updateExercise(editingEx.id, payload);
+      setNotice('Đã cập nhật bài tập thành công!');
+    } else {
+      await api.createExercise(payload);
+      setNotice('Đã thêm bài tập mới thành công!');
+    }
+    setEditingEx(null);
+    setExForm({ ...exForm, title: '', description: '' });
+    loadExercises();
+  };
+
+  const handleDeleteExercise = async (id) => {
+    await api.deleteExercise(id);
+    setNotice('Đã xóa bài tập.');
+    loadExercises();
+  };
+
+  const handleUploadMaterial = async (e) => {
+    e.preventDefault();
+    if (!uploadFile) return;
+    try {
+      await api.uploadMaterial(uploadFolder, uploadFile);
+      setUploadFile(null);
+      setNotice(`Đã tải "${uploadFile.name}" vào thư mục ${uploadFolder}!`);
+      loadMaterials();
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-slate-900">Bảng điều khiển Giáo viên Tin học</h1>
+          <p className="text-xs text-slate-500">
+            Theo dõi bảng điểm tự chấm Word / Excel / PowerPoint theo khối lớp, xuất CSV chuẩn Excel và quản lý học liệu
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: 'students', label: 'Danh sách & Bảng điểm', icon: Users },
+            { id: 'exercises', label: 'Quản lý Bài tập', icon: FilePlus2 },
+            { id: 'materials', label: 'Tải lên Học liệu', icon: FolderUp },
+          ].map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                  tab === t.id ? 'bg-[#185ABD] text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {notice && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-[#16A34A]">
+          {notice}
+        </div>
+      )}
+
+      {/* TAB 1: STUDENT ROSTER & CSV EXPORT */}
+      {tab === 'students' && (
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={gradeFilter}
+                onChange={(e) => setGradeFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold"
+              >
+                <option value="">Tất cả khối (6–9)</option>
+                {GRADES.map((g) => (
+                  <option key={g} value={g}>Khối {g}</option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={classFilter}
+                onChange={(e) => setClassFilter(e.target.value)}
+                placeholder="Lọc theo lớp (VD: 7A1)..."
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+              />
+            </div>
+
+            <button
+              onClick={() => api.exportTeacherCsv({ grade: gradeFilter, className: classFilter })}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#107C41] px-4 py-2 text-xs font-bold text-white shadow hover:bg-[#0A542B]"
+            >
+              <Download className="h-4 w-4" />
+              Xuất bảng điểm .CSV (UTF-8 BOM)
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600">
+                <tr>
+                  <th className="px-4 py-3">Họ và tên</th>
+                  <th className="px-4 py-3">Khối / Lớp</th>
+                  <th className="px-4 py-3">XP</th>
+                  <th className="px-4 py-3">Lý thuyết</th>
+                  <th className="px-4 py-3 text-[#185ABD]">Điểm Word</th>
+                  <th className="px-4 py-3 text-[#107C41]">Điểm Excel</th>
+                  <th className="px-4 py-3 text-[#C43E1C]">Điểm PowerPoint</th>
+                  <th className="px-4 py-3">Trung bình</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {students.map((st) => (
+                  <tr key={st.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3">
+                      <div className="font-bold text-slate-900">{st.fullName}</div>
+                      <div className="text-[11px] text-slate-400">@{st.username}</div>
+                    </td>
+                    <td className="px-4 py-3 text-xs font-semibold text-slate-700">
+                      Khối {st.grade} — {st.className}
+                    </td>
+                    <td className="px-4 py-3 text-xs font-bold text-amber-600">{st.xp} XP</td>
+                    <td className="px-4 py-3 text-xs text-slate-600">{st.lessonsCompleted} bài</td>
+                    <td className="px-4 py-3 font-bold text-[#185ABD]">{st.wordScore ?? '—'}</td>
+                    <td className="px-4 py-3 font-bold text-[#107C41]">{st.excelScore ?? '—'}</td>
+                    <td className="px-4 py-3 font-bold text-[#C43E1C]">{st.pptScore ?? '—'}</td>
+                    <td className="px-4 py-3 font-bold text-slate-900">{st.avgScore ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: MANAGE EXERCISES */}
+      {tab === 'exercises' && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <form onSubmit={handleSaveExercise} className="space-y-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5">
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              {editingEx ? 'Sửa bài tập' : 'Thêm bài tập thực hành mới'}
+            </h2>
+            <input
+              required
+              value={exForm.title}
+              onChange={(e) => setExForm({ ...exForm, title: e.target.value })}
+              placeholder="Tên bài tập..."
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+            />
+            <div className="grid grid-cols-3 gap-2">
+              <select
+                value={exForm.app}
+                onChange={(e) => setExForm({ ...exForm, app: e.target.value })}
+                className="rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-bold"
+              >
+                <option value="word">Word</option>
+                <option value="excel">Excel</option>
+                <option value="powerpoint">PowerPoint</option>
+              </select>
+              <select
+                value={exForm.grade}
+                onChange={(e) => setExForm({ ...exForm, grade: Number(e.target.value) })}
+                className="rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-bold"
+              >
+                {GRADES.map((g) => (
+                  <option key={g} value={g}>Lớp {g}</option>
+                ))}
+              </select>
+              <select
+                value={exForm.level}
+                onChange={(e) => setExForm({ ...exForm, level: e.target.value })}
+                className="rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-bold"
+              >
+                {LEVELS.map((l) => (
+                  <option key={l.id} value={l.id}>{l.label}</option>
+                ))}
+              </select>
+            </div>
+            <select
+              value={exForm.folderId}
+              onChange={(e) => setExForm({ ...exForm, folderId: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+            >
+              {DRIVE_FOLDERS.map((f) => (
+                <option key={f.id} value={f.id}>{f.name} — {f.title}</option>
+              ))}
+            </select>
+            <textarea
+              rows={2}
+              value={exForm.description}
+              onChange={(e) => setExForm({ ...exForm, description: e.target.value })}
+              placeholder="Mô tả ngắn gọn yêu cầu bài tập..."
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+            />
+            <textarea
+              rows={3}
+              value={exForm.tasksText}
+              onChange={(e) => setExForm({ ...exForm, tasksText: e.target.value })}
+              placeholder="Mỗi dòng là một yêu cầu chấm điểm..."
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+            />
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#185ABD] py-2.5 text-xs font-bold text-white"
+              >
+                <Plus className="h-4 w-4" />
+                {editingEx ? 'Lưu thay đổi' : 'Thêm bài tập'}
+              </button>
+              {editingEx && (
+                <button
+                  type="button"
+                  onClick={() => setEditingEx(null)}
+                  className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-600"
+                >
+                  Hủy
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div className="space-y-3 lg:col-span-7">
+            {exercises.map((ex) => (
+              <div
+                key={ex.id}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <div>
+                  <span
+                    className="rounded-lg px-2 py-0.5 text-[10px] font-bold text-white"
+                    style={{ backgroundColor: APP_COLORS[ex.app]?.primary }}
+                  >
+                    {APP_COLORS[ex.app]?.short} • Lớp {ex.grade}
+                  </span>
+                  <h3 className="mt-1 text-sm font-bold text-slate-900">{ex.title}</h3>
+                  <p className="text-[11px] text-slate-500">{ex.folderId}</p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => {
+                      setEditingEx(ex);
+                      setExForm({
+                        title: ex.title,
+                        app: ex.app,
+                        grade: ex.grade,
+                        level: ex.level,
+                        folderId: ex.folderId,
+                        description: ex.description,
+                        xpReward: ex.xpReward,
+                        durationMinutes: ex.durationMinutes,
+                        tasksText: (ex.tasks || []).join('\n'),
+                      });
+                    }}
+                    className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-[#185ABD]"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={() => handleDeleteExercise(ex.id)}
+                    className="rounded-lg p-2 text-slate-500 hover:bg-red-50 hover:text-[#DC2626]"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: UPLOAD MATERIALS */}
+      {tab === 'materials' && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <form onSubmit={handleUploadMaterial} className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
+            <h2 className="font-display text-lg font-bold text-slate-900">Tải lên Học liệu vào Thư mục</h2>
+            <div>
+              <label className="block text-xs font-bold text-slate-700">Chọn thư mục Drive đích</label>
+              <select
+                value={uploadFolder}
+                onChange={(e) => setUploadFolder(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+              >
+                {DRIVE_FOLDERS.map((f) => (
+                  <option key={f.id} value={f.id}>{f.name} — {f.title}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700">
+                Chọn tệp (.pdf, .docx, .xlsx, .pptx, .html, .json)
+              </label>
+              <input
+                type="file"
+                accept=".pdf,.docx,.xlsx,.pptx,.html,.json"
+                onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                className="mt-1.5 block w-full text-xs text-slate-600 file:mr-3 file:rounded-xl file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:text-xs file:font-bold file:text-[#185ABD]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={!uploadFile}
+              className="w-full rounded-xl bg-[#185ABD] py-2.5 text-xs font-bold text-white disabled:opacity-50"
+            >
+              Tải lên Học liệu
+            </button>
+          </form>
+
+          <div className="space-y-3 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
+            <h2 className="font-display text-lg font-bold text-slate-900">Học liệu hiện có theo 8 thư mục</h2>
+            <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
+              {folders.map((f) => (
+                <div key={f.id} className="rounded-2xl border border-slate-100 bg-slate-50 p-3">
+                  <div className="font-mono text-xs font-bold text-slate-700">{f.name}</div>
+                  {f.files?.length ? (
+                    <div className="mt-2 space-y-1.5">
+                      {f.files.map((file) => (
+                        <div key={file.id} className="flex items-center justify-between rounded-xl bg-white px-3 py-1.5 text-xs">
+                          <span className="font-medium text-slate-800">{file.fileName}</span>
+                          <button
+                            onClick={async () => {
+                              await api.deleteMaterial(f.id, file.fileName);
+                              loadMaterials();
+                            }}
+                            className="text-slate-400 hover:text-[#DC2626]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-slate-400">Chưa có tệp.</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,18 @@
+{
+  "title": "Bảng tra cứu nhanh phím tắt Office THCS",
+  "word": {
+    "Ctrl+S": "Lưu file",
+    "Ctrl+E": "Căn giữa",
+    "Ctrl+J": "Căn đều hai bên"
+  },
+  "excel": {
+    "F2": "Sửa ô",
+    "F4": "Khóa địa chỉ tuyệt đối $",
+    "Alt+=": "AutoSum"
+  },
+  "powerpoint": {
+    "Ctrl+M": "Thêm slide",
+    "F5": "Trình chiếu",
+    "Ctrl+K": "Hyperlink"
+  }
+}

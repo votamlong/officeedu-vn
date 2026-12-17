@@ -1,0 +1,252 @@
+[
+  {
+    "id": "01-LAM-QUEN-VAN-PHONG",
+    "order": 1,
+    "name": "01-LAM-QUEN-VAN-PHONG",
+    "title": "Làm quen Tin học Văn phòng & CNTT",
+    "description": "Giao diện Ribbon, quản lý tệp/thư mục, nén dữ liệu, mạng trực tuyến, Email và phím tắt cơ bản.",
+    "apps": [
+      "essentials",
+      "word",
+      "excel",
+      "powerpoint"
+    ],
+    "grades": [
+      6
+    ],
+    "icon": "Compass",
+    "color": "#185ABD",
+    "files": [
+      {
+        "id": "01-LAM-QUEN-VAN-PHONG/Cam-nang-phim-tat-Word-Excel-PPT.pdf",
+        "folderId": "01-LAM-QUEN-VAN-PHONG",
+        "fileName": "Cam-nang-phim-tat-Word-Excel-PPT.pdf",
+        "ext": "pdf",
+        "sizeBytes": 1272,
+        "updatedAt": "2026-12-17T05:25:28.837Z",
+        "url": "/materials/01-LAM-QUEN-VAN-PHONG/Cam-nang-phim-tat-Word-Excel-PPT.pdf"
+      },
+      {
+        "id": "01-LAM-QUEN-VAN-PHONG/danh-muc-phim-tat.json",
+        "folderId": "01-LAM-QUEN-VAN-PHONG",
+        "fileName": "danh-muc-phim-tat.json",
+        "ext": "json",
+        "sizeBytes": 391,
+        "updatedAt": "2026-12-17T05:25:59.108Z",
+        "url": "/materials/01-LAM-QUEN-VAN-PHONG/danh-muc-phim-tat.json"
+      }
+    ]
+  },
+  {
+    "id": "02-WORD-CO-BAN-VA-NANG-CAO",
+    "order": 2,
+    "name": "02-WORD-CO-BAN-VA-NANG-CAO",
+    "title": "Microsoft Word Cơ bản & Nâng cao",
+    "description": "Định dạng văn bản chuẩn NĐ 30/2020, Tab/Thụt lề, Styles, bảng biểu, Header/Footer, trộn thư, mục lục tự động.",
+    "apps": [
+      "word"
+    ],
+    "grades": [
+      6,
+      7,
+      8,
+      9
+    ],
+    "icon": "FileText",
+    "color": "#185ABD",
+    "files": [
+      {
+        "id": "02-WORD-CO-BAN-VA-NANG-CAO/De-mau-Don-xin-phep-ND30.docx",
+        "folderId": "02-WORD-CO-BAN-VA-NANG-CAO",
+        "fileName": "De-mau-Don-xin-phep-ND30.docx",
+        "ext": "docx",
+        "sizeBytes": 9928,
+        "updatedAt": "2026-12-17T05:25:58.985Z",
+        "url": "/materials/02-WORD-CO-BAN-VA-NANG-CAO/De-mau-Don-xin-phep-ND30.docx"
+      }
+    ]
+  },
+  {
+    "id": "03-EXCEL-CONG-THUC-HAM",
+    "order": 3,
+    "name": "03-EXCEL-CONG-THUC-HAM",
+    "title": "Excel Công thức & Hàm tính toán",
+    "description": "Địa chỉ ô tương đối/tuyệt đối ($), SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, ROUND, IF, COUNTIF, VLOOKUP.",
+    "apps": [
+      "excel"
+    ],
+    "grades": [
+      7,
+      8,
+      9
+    ],
+    "icon": "Calculator",
+    "color": "#107C41",
+    "files": [
+      {
+        "id": "03-EXCEL-CONG-THUC-HAM/De-mau-Bang-diem-hoc-sinh.xlsx",
+        "folderId": "03-EXCEL-CONG-THUC-HAM",
+        "fileName": "De-mau-Bang-diem-hoc-sinh.xlsx",
+        "ext": "xlsx",
+        "sizeBytes": 20269,
+        "updatedAt": "2026-12-17T05:25:59.024Z",
+        "url": "/materials/03-EXCEL-CONG-THUC-HAM/De-mau-Bang-diem-hoc-sinh.xlsx"
+      }
+    ]
+  },
+  {
+    "id": "04-EXCEL-BIEU-DO-DU-LIEU",
+    "order": 4,
+    "name": "04-EXCEL-BIEU-DO-DU-LIEU",
+    "title": "Excel Biểu đồ & Xử lý dữ liệu",
+    "description": "Sắp xếp, lọc dữ liệu, đóng băng hàng/cột, định dạng số/tiền tệ, vẽ biểu đồ và thiết lập trang in.",
+    "apps": [
+      "excel"
+    ],
+    "grades": [
+      7,
+      8,
+      9
+    ],
+    "icon": "BarChart3",
+    "color": "#107C41",
+    "files": [
+      {
+        "id": "04-EXCEL-BIEU-DO-DU-LIEU/Bai-giai-mau-Phan-tich-ban-hang.xlsx",
+        "folderId": "04-EXCEL-BIEU-DO-DU-LIEU",
+        "fileName": "Bai-giai-mau-Phan-tich-ban-hang.xlsx",
+        "ext": "xlsx",
+        "sizeBytes": 19927,
+        "updatedAt": "2026-12-17T05:25:59.058Z",
+        "url": "/materials/04-EXCEL-BIEU-DO-DU-LIEU/Bai-giai-mau-Phan-tich-ban-hang.xlsx"
+      }
+    ]
+  },
+  {
+    "id": "05-POWERPOINT-THIET-KE-SLIDE",
+    "order": 5,
+    "name": "05-POWERPOINT-THIET-KE-SLIDE",
+    "title": "PowerPoint Thiết kế Slide chuyên nghiệp",
+    "description": "Slide Master, bố cục Layout, Theme màu hài hòa, chèn hình khối, biểu đồ, Sơ đồ tổ chức SmartArt.",
+    "apps": [
+      "powerpoint"
+    ],
+    "grades": [
+      6,
+      7,
+      8
+    ],
+    "icon": "Presentation",
+    "color": "#C43E1C",
+    "files": [
+      {
+        "id": "05-POWERPOINT-THIET-KE-SLIDE/De-mau-Gioi-thieu-ban-than.pptx",
+        "folderId": "05-POWERPOINT-THIET-KE-SLIDE",
+        "fileName": "De-mau-Gioi-thieu-ban-than.pptx",
+        "ext": "pptx",
+        "sizeBytes": 46065,
+        "updatedAt": "2026-12-17T05:25:59.093Z",
+        "url": "/materials/05-POWERPOINT-THIET-KE-SLIDE/De-mau-Gioi-thieu-ban-than.pptx"
+      }
+    ]
+  },
+  {
+    "id": "06-POWERPOINT-HIEU-UNG-TRINH-CHIEU",
+    "order": 6,
+    "name": "06-POWERPOINT-HIEU-UNG-TRINH-CHIEU",
+    "title": "PowerPoint Hiệu ứng & Trình chiếu tương tác",
+    "description": "Transition chuyển trang, Animation hoạt ảnh, Trigger, Hyperlink liên kết slide và chế độ trình chiếu F5.",
+    "apps": [
+      "powerpoint"
+    ],
+    "grades": [
+      7,
+      8,
+      9
+    ],
+    "icon": "Sparkles",
+    "color": "#C43E1C",
+    "files": [
+      {
+        "id": "06-POWERPOINT-HIEU-UNG-TRINH-CHIEU/Bai-giai-mau-An-toan-Internet.pptx",
+        "folderId": "06-POWERPOINT-HIEU-UNG-TRINH-CHIEU",
+        "fileName": "Bai-giai-mau-An-toan-Internet.pptx",
+        "ext": "pptx",
+        "sizeBytes": 72121,
+        "updatedAt": "2026-12-17T05:25:59.107Z",
+        "url": "/materials/06-POWERPOINT-HIEU-UNG-TRINH-CHIEU/Bai-giai-mau-An-toan-Internet.pptx"
+      }
+    ]
+  },
+  {
+    "id": "07-DU-AN-THUC-HANH",
+    "order": 7,
+    "name": "07-DU-AN-THUC-HANH",
+    "title": "Dự án Thực hành Tổng hợp & Ôn thi IC3/MOS/ICDL",
+    "description": "Bài tập tổng hợp theo chủ đề thực tế trường học, Dự án Trip Planner và đề thi thử phong cách Skillsbox / ICDL.",
+    "apps": [
+      "word",
+      "excel",
+      "powerpoint"
+    ],
+    "grades": [
+      6,
+      7,
+      8,
+      9
+    ],
+    "icon": "Trophy",
+    "color": "#FFAB19",
+    "files": [
+      {
+        "id": "07-DU-AN-THUC-HANH/Huong-dan-Du-an-THCS.html",
+        "folderId": "07-DU-AN-THUC-HANH",
+        "fileName": "Huong-dan-Du-an-THCS.html",
+        "ext": "html",
+        "sizeBytes": 533,
+        "updatedAt": "2026-12-17T05:25:59.109Z",
+        "url": "/materials/07-DU-AN-THUC-HANH/Huong-dan-Du-an-THCS.html"
+      }
+    ]
+  },
+  {
+    "id": "08-TAI-LIEU-PDF-VA-FILE-MAU",
+    "order": 8,
+    "name": "08-TAI-LIEU-PDF-VA-FILE-MAU",
+    "title": "Kho Tài liệu PDF & File mẫu (.docx, .xlsx, .pptx)",
+    "description": "Tài liệu hướng dẫn tra cứu đọc trực tiếp PDF và tệp mẫu thực hành ngoại tuyến.",
+    "apps": [
+      "word",
+      "excel",
+      "powerpoint"
+    ],
+    "grades": [
+      6,
+      7,
+      8,
+      9
+    ],
+    "icon": "FolderOpen",
+    "color": "#475569",
+    "files": [
+      {
+        "id": "08-TAI-LIEU-PDF-VA-FILE-MAU/Bai-giai-mau-Thoi-khoa-bieu.docx",
+        "folderId": "08-TAI-LIEU-PDF-VA-FILE-MAU",
+        "fileName": "Bai-giai-mau-Thoi-khoa-bieu.docx",
+        "ext": "docx",
+        "sizeBytes": 11965,
+        "updatedAt": "2026-12-17T05:25:59.009Z",
+        "url": "/materials/08-TAI-LIEU-PDF-VA-FILE-MAU/Bai-giai-mau-Thoi-khoa-bieu.docx"
+      },
+      {
+        "id": "08-TAI-LIEU-PDF-VA-FILE-MAU/Huong-dan-on-thi-IC3-MOS-ICDL-THCS.pdf",
+        "folderId": "08-TAI-LIEU-PDF-VA-FILE-MAU",
+        "fileName": "Huong-dan-on-thi-IC3-MOS-ICDL-THCS.pdf",
+        "ext": "pdf",
+        "sizeBytes": 1369,
+        "updatedAt": "2026-12-17T05:25:28.837Z",
+        "url": "/materials/08-TAI-LIEU-PDF-VA-FILE-MAU/Huong-dan-on-thi-IC3-MOS-ICDL-THCS.pdf"
+      }
+    ]
+  }
+]

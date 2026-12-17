@@ -1,0 +1,50 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Length 727 >>
+stream
+BT
+/F1 18 Tf
+50 780 Td
+(OfficeEdu VN - Cam nang Phim tat Van phong \(Lop 6-9\)) Tj
+/F1 11 Tf
+0 -28 Td
+(1. Phim tat chung: Ctrl+S \(Luu\), Ctrl+C \(Sao chep\), Ctrl+V \(Dan\), Ctrl+Z \(Hoan tac\).) Tj
+0 -18 Td
+(2. Microsoft Word: Ctrl+B \(Dam\), Ctrl+I \(Nghieng\), Ctrl+E \(Can giua\), Ctrl+J \(Can deu\).) Tj
+0 -18 Td
+(3. Microsoft Word \(ND 30/2020\): Font Times New Roman, co 13-14pt, le 2/2/3/1.5 cm.) Tj
+0 -18 Td
+(4. Microsoft Excel: =SUM\(\), =AVERAGE\(\), =MIN\(\), =MAX\(\), =IF\(\), =COUNTIF\(\), =VLOOKUP\(\).) Tj
+0 -18 Td
+(5. Excel dia chi tuyet doi: Nhan F4 de them dau $ \(vi du $E$3:$E$6\).) Tj
+0 -18 Td
+(6. PowerPoint: Ctrl+M \(Them slide\), F5 \(Trinh chieu tu dau\), Ctrl+K \(Chen Hyperlink\).) Tj
+0 -18 Td
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1088
+%%EOF
