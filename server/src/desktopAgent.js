@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SERVER_ROOT } from './db.js';
 import {
@@ -25,8 +25,17 @@ const OFFICE_SEARCH_DIRS = [
   'C:\\Program Files\\Microsoft Office\\Office16',
   'C:\\Program Files (x86)\\Microsoft Office\\root\\Office16',
   'C:\\Program Files (x86)\\Microsoft Office\\Office16',
+  'C:\\Program Files\\Microsoft Office\\root\\Office15',
   'C:\\Program Files\\Microsoft Office\\Office15',
+  'C:\\Program Files (x86)\\Microsoft Office\\root\\Office15',
   'C:\\Program Files (x86)\\Microsoft Office\\Office15',
+  'C:\\Program Files\\Microsoft Office\\Office14',
+  'C:\\Program Files (x86)\\Microsoft Office\\Office14',
+  'C:\\Program Files\\Microsoft Office\\Office12',
+  'C:\\Program Files (x86)\\Microsoft Office\\Office12',
+  'D:\\Program Files\\Microsoft Office\\root\\Office16',
+  'D:\\Program Files\\Microsoft Office\\Office16',
+  'D:\\Program Files (x86)\\Microsoft Office\\Office16',
 ];
 
 const EXE_MAP = {
@@ -35,43 +44,98 @@ const EXE_MAP = {
   powerpoint: 'POWERPNT.EXE',
 };
 
-function findExe(exeName) {
-  for (const dir of OFFICE_SEARCH_DIRS) {
-    const candidate = path.join(dir, exeName);
-    if (fs.existsSync(candidate)) return candidate;
+const EXT_MAP = {
+  word: '.docx',
+  excel: '.xlsx',
+  powerpoint: '.pptx',
+};
+
+function queryRegDefaultValue(keyPath) {
+  try {
+    const out = execSync(`reg query "${keyPath}" /ve`, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 1500,
+    });
+    const m = out.match(/REG_\w+\s+([^\r\n]+)/);
+    if (!m) return null;
+    return m[1].trim().replace(/^"|"$/g, '');
+  } catch {
+    return null;
   }
-  return null;
 }
 
-export function detectInstalledOffice() {
-  const isWindows = process.platform === 'win32';
-  const word = isWindows ? findExe(EXE_MAP.word) : null;
-  const excel = isWindows ? findExe(EXE_MAP.excel) : null;
-  const powerpoint = isWindows ? findExe(EXE_MAP.powerpoint) : null;
-  const libreOffice =
-    isWindows && fs.existsSync('C:\\Program Files\\LibreOffice\\program\\soffice.exe')
-      ? 'C:\\Program Files\\LibreOffice\\program\\soffice.exe'
-      : null;
+function findExe(exeName, ext) {
+  for (const dir of OFFICE_SEARCH_DIRS) {
+    const candidate = path.join(dir, exeName);
+    if (fs.existsSync(candidate)) return { path: candidate, label: null };
+  }
 
-  return {
+  // Query Windows Registry App Paths (covers custom install paths, Click-to-Run, Office 2010–365)
+  const regKeys = [
+    `HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\${exeName}`,
+    `HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\App Paths\\${exeName}`,
+    `HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\${exeName}`,
+  ];
+  for (const rk of regKeys) {
+    const found = queryRegDefaultValue(rk);
+    if (found && fs.existsSync(found)) {
+      return { path: found, label: null };
+    }
+  }
+
+  // Check LibreOffice (64-bit / 32-bit)
+  for (const loPath of [
+    'C:\\Program Files\\LibreOffice\\program\\soffice.exe',
+    'C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe',
+  ]) {
+    if (fs.existsSync(loPath)) {
+      return { path: loPath, label: 'LibreOffice' };
+    }
+  }
+
+  // Fallback: check Windows file association (.docx/.xlsx/.pptx) so Store Office / WPS / custom suites still launch via cmd start
+  if (ext) {
+    const assoc = queryRegDefaultValue(`HKCR\\${ext}`);
+    if (assoc) {
+      return { path: 'default-handler', label: `Mặc định Windows (${assoc})` };
+    }
+  }
+
+  return { path: null, label: null };
+}
+
+let cachedDetection = null;
+let cachedDetectionAt = 0;
+
+export function detectInstalledOffice() {
+  const now = Date.now();
+  if (cachedDetection && now - cachedDetectionAt < 30000) {
+    return cachedDetection;
+  }
+
+  const isWindows = process.platform === 'win32';
+  const word = isWindows ? findExe(EXE_MAP.word, EXT_MAP.word) : { path: null };
+  const excel = isWindows ? findExe(EXE_MAP.excel, EXT_MAP.excel) : { path: null };
+  const powerpoint = isWindows ? findExe(EXE_MAP.powerpoint, EXT_MAP.powerpoint) : { path: null };
+
+  cachedDetection = {
     platform: process.platform,
     isWindows,
     hudSupported: isWindows && fs.existsSync(HUD_SCRIPT_PATH),
     apps: {
-      word: word || libreOffice,
-      excel: excel || libreOffice,
-      powerpoint: powerpoint || libreOffice,
+      word: word.path,
+      excel: excel.path,
+      powerpoint: powerpoint.path,
     },
     names: {
-      word: word ? 'Microsoft Word (Desktop)' : libreOffice ? 'LibreOffice Writer' : 'Trình mở mặc định Windows',
-      excel: excel ? 'Microsoft Excel (Desktop)' : libreOffice ? 'LibreOffice Calc' : 'Trình mở mặc định Windows',
-      powerpoint: powerpoint
-        ? 'Microsoft PowerPoint (Desktop)'
-        : libreOffice
-        ? 'LibreOffice Impress'
-        : 'Trình mở mặc định Windows',
+      word: word.label || (word.path ? 'Microsoft Word (Desktop)' : 'Chưa cài đặt Word'),
+      excel: excel.label || (excel.path ? 'Microsoft Excel (Desktop)' : 'Chưa cài đặt Excel'),
+      powerpoint: powerpoint.label || (powerpoint.path ? 'Microsoft PowerPoint (Desktop)' : 'Chưa cài đặt PowerPoint'),
     },
   };
+  cachedDetectionAt = now;
+  return cachedDetection;
 }
 
 export function getExamFilePath(exercise, userKey = 'guest') {
@@ -152,7 +216,7 @@ export async function launchDesktopOfficeForExercise(
   const appLabel = detected.names[exercise.app];
 
   if (process.platform === 'win32') {
-    if (exePath) {
+    if (exePath && exePath !== 'default-handler' && fs.existsSync(exePath)) {
       const child = spawn(exePath, [filePath], { detached: true, stdio: 'ignore', windowsHide: false });
       child.unref();
     } else {

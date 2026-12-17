@@ -99,7 +99,9 @@ export default function StudioWorkspacePage() {
         const info = await api.pollDesktopExamFile(exercise.id);
         if (!cancelled) {
           setPollInfo(info);
-          if (info.latestResult && info.latestResult.updatedAt > lastHudSyncTs) {
+          if (info.hudCollectRequested) {
+            handleCollectAndGradeDesktop(Boolean(info.hudDryRun));
+          } else if (info.latestResult && info.latestResult.updatedAt > lastHudSyncTs) {
             setLastHudSyncTs(info.latestResult.updatedAt);
             setReport(info.latestResult.report);
             setShowReport(true);
@@ -197,7 +199,7 @@ export default function StudioWorkspacePage() {
     setBusy(true);
     setError('');
     try {
-      const info = await api.launchDesktopOffice(exercise.id, { reset, launchHud: true });
+      const info = await api.launchDesktopOffice(exercise.id, { reset, launchHud: true, exercise });
       setDesktopSession(info);
       setIsExamMode(true);
       setXpToast(
@@ -237,7 +239,7 @@ export default function StudioWorkspacePage() {
     setError('');
     setXpToast('');
     try {
-      const res = await api.collectAndGradeDesktopExam(exercise.id, { dryRun });
+      const res = await api.collectAndGradeDesktopExam(exercise.id, { dryRun, exercise });
       setReport(res.report);
       setShowReport(true);
       if (res.parsedState) setWorkState(res.parsedState);
@@ -635,6 +637,8 @@ export default function StudioWorkspacePage() {
                     label: `Ứng dụng Microsoft Office (${appTheme.short})`,
                     val: agentStatus?.apps?.[exercise.app]
                       ? `${installedAppName} (1/1)`
+                      : agentStatus?.available
+                      ? `Chưa tìm thấy ${appTheme.short} trên máy này (dùng Web Studio hoặc Tải đề)`
                       : 'Cần bật Local Agent (start.bat) để gọi trực tiếp',
                     ok: Boolean(agentStatus?.apps?.[exercise.app]),
                   },
@@ -648,7 +652,7 @@ export default function StudioWorkspacePage() {
                           row.ok ? 'bg-[#047857]' : 'bg-amber-500'
                         }`}
                       >
-                        {row.ok ? 'OK' : 'CHỜ AGENT'}
+                        {row.ok ? 'OK' : agentStatus?.available ? 'KHÔNG CÓ' : 'CHỜ AGENT'}
                       </span>
                     </div>
                   </div>
@@ -658,17 +662,25 @@ export default function StudioWorkspacePage() {
               {!agentStatus?.available && (
                 <div className="border-t border-amber-200 bg-amber-50/80 px-5 py-3 text-xs text-amber-950">
                   <div className="font-bold">
-                    Bạn đang mở từ web công khai ({window.location.hostname}) — Trình duyệt không thể tự mở phần mềm .exe trên máy nếu chưa bật Local Agent:
+                    Bạn đang mở từ web công khai ({window.location.hostname}) — Để web mở được Microsoft Office trên máy tính bất kỳ:
                   </div>
                   <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[11px]">
                     <li>
-                      <strong>Cách 1 (Thi gọi PowerPoint/Word/Excel thật như Skillsbox):</strong> Mở file <code className="rounded bg-white px-1 font-mono font-bold">start.bat</code> trên máy tính Windows của bạn để chạy Local Agent (cổng <code className="font-mono">3001</code>), sau đó bấm <strong>Kiểm tra lại Local Agent</strong>.
+                      <strong>Cách 1 (Thi gọi Word/Excel/PowerPoint thật trên mọi máy Windows — không cần cài Node.js):</strong> Tải bộ công cụ gọn nhẹ <strong>OfficeEdu-Local-Agent.zip</strong> bên dưới, giải nén và nháy đúp <code className="rounded bg-white px-1 font-mono font-bold">Chay-OfficeEdu-Agent.bat</code>, sau đó bấm <strong>Kiểm tra lại kết nối</strong> (nếu Chrome hỏi quyền truy cập mạng cục bộ, bấm <strong>Allow</strong>).
                     </li>
                     <li>
-                      <strong>Cách 2 (Không cần bật Local Agent):</strong> Bấm nút <strong>Tải đề {ext}</strong> ở thanh trên để làm trên Office máy bạn rồi bấm <strong>Nộp file {ext}</strong>, hoặc chuyển sang <strong>Web Studio (Ở dưới)</strong> để làm ngay trên trình duyệt!
+                      <strong>Cách 2 (Không cần chạy Agent):</strong> Bấm <strong>Tải đề {ext}</strong> ở thanh trên để làm trên Office máy bạn rồi bấm <strong>Nộp file {ext}</strong>, hoặc bấm <strong>Mở Web Studio</strong> để làm trực tiếp trên trình duyệt!
                     </li>
                   </ul>
                   <div className="mt-2.5 flex flex-wrap gap-2">
+                    <a
+                      href="./OfficeEdu-Local-Agent.zip"
+                      download="OfficeEdu-Local-Agent.zip"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#16A34A] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Tải OfficeEdu-Local-Agent.zip (Cho mọi máy Windows)
+                    </a>
                     <button
                       onClick={handleRecheckAgent}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B74B8] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#085D94]"

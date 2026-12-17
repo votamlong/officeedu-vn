@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import JSZip from 'jszip';
 import { DRIVE_FOLDERS } from '../shared/constants.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -58,6 +59,18 @@ fs.writeFileSync(
   JSON.stringify(manifest, null, 2),
   'utf8'
 );
+
+// 2b. Bundle portable Windows Local Agent (no Node.js required on student PCs)
+const agentDir = path.join(ROOT, 'scripts', 'portable-agent');
+const hudSrc = path.join(ROOT, 'server', 'src', 'examHud.ps1');
+if (fs.existsSync(agentDir) && fs.existsSync(hudSrc)) {
+  const zip = new JSZip();
+  zip.file('Chay-OfficeEdu-Agent.bat', fs.readFileSync(path.join(agentDir, 'Chay-OfficeEdu-Agent.bat')));
+  zip.file('OfficeEdu-Agent.ps1', fs.readFileSync(path.join(agentDir, 'OfficeEdu-Agent.ps1')));
+  zip.file('examHud.ps1', fs.readFileSync(hudSrc));
+  const zipBuf = await zip.generateAsync({ type: 'nodebuffer' });
+  fs.writeFileSync(path.join(CLIENT_DIR, 'public', 'OfficeEdu-Local-Agent.zip'), zipBuf);
+}
 
 // 3. Build static Vite bundle with VITE_STATIC_MODE=true
 run('npm run build', CLIENT_DIR, { VITE_STATIC_MODE: 'true' });

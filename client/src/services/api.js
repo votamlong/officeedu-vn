@@ -1,4 +1,29 @@
 import { staticStore } from './staticStore.js';
+import { gradeSubmission } from '@shared/autoGrader.js';
+import {
+  exportWordDocxBuffer,
+  exportExcelXlsxBuffer,
+  exportPowerPointPptxBuffer,
+  parseWordDocx,
+  parseExcelXlsx,
+  parsePowerPointPptx,
+} from '@shared/officeParsers.js';
+import { EXERCISES } from '@shared/exercisesData.js';
+
+function uint8ToBase64(uint8) {
+  let binary = '';
+  const len = uint8.byteLength;
+  for (let i = 0; i < len; i++) binary += String.fromCharCode(uint8[i]);
+  return btoa(binary);
+}
+
+function base64ToUint8(b64) {
+  const binary = atob(b64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
 
 export function detectStaticMode() {
   if (typeof window === 'undefined') return false;
@@ -213,16 +238,39 @@ export const api = {
     }
   },
 
-  async launchDesktopOffice(exerciseId, { reset = false, launchHud = true } = {}) {
+  async launchDesktopOffice(exerciseId, { reset = false, launchHud = true, exercise = null } = {}) {
     try {
+      const ex = exercise || EXERCISES.find((e) => e.id === exerciseId);
+      let fileBase64 = '';
+      let fileName = '';
+      if (ex && IS_STATIC_MODE) {
+        const ext = ex.app === 'word' ? 'docx' : ex.app === 'excel' ? 'xlsx' : 'pptx';
+        fileName = `officeedu-${ex.id}.${ext}`;
+        let bytes;
+        if (ex.app === 'word') bytes = await exportWordDocxBuffer(ex.starterState);
+        else if (ex.app === 'excel') bytes = exportExcelXlsxBuffer(ex.starterState);
+        else bytes = await exportPowerPointPptxBuffer(ex.starterState);
+        fileBase64 = uint8ToBase64(new Uint8Array(bytes));
+      }
+
       return await fetchLocalAgent(`/api/desktop-agent/launch/${exerciseId}`, {
         method: 'POST',
-        body: JSON.stringify({ reset, launchHud }),
+        body: JSON.stringify({
+          reset,
+          launchHud,
+          app: ex?.app,
+          title: ex?.title,
+          durationSeconds: (ex?.durationMinutes || 20) * 60,
+          tasks: ex?.tasks || [],
+          hints: ex?.hints || [],
+          fileName,
+          fileBase64,
+        }),
       });
     } catch (err) {
       if (IS_STATIC_MODE) {
         throw new Error(
-          'Chưa kết nối được OfficeEdu Local Agent trên máy tính (cổng 3001). Hãy chạy file start.bat trên máy Windows trước, hoặc dùng nút "Tải đề" + "Nộp file" / "Web Studio".'
+          'Chưa kết nối được OfficeEdu Local Agent trên máy tính (cổng 3001). Hãy tải & chạy OfficeEdu-Local-Agent.zip (hoặc start.bat), rồi bấm Kiểm tra lại.'
         );
       }
       throw err;
@@ -243,11 +291,39 @@ export const api = {
     }
   },
 
-  async collectAndGradeDesktopExam(exerciseId, { dryRun = false } = {}) {
+  async collectAndGradeDesktopExam(exerciseId, { dryRun = false, exercise = null } = {}) {
     const res = await fetchLocalAgent(`/api/desktop-agent/collect/${exerciseId}`, {
       method: 'POST',
       body: JSON.stringify({ dryRun }),
     });
+
+    // Portable Windows PowerShell Agent returns raw file bytes -> parse & grade cleanly in browser
+    if (res?.portable && res?.fileBase64) {
+      const ex = exercise || EXERCISES.find((e) => e.id === exerciseId);
+      if (!ex) throw new Error('Không tìm thấy thông tin bài tập.');
+      const uint8 = base64ToUint8(res.fileBase64);
+      let parsedState;
+      if (ex.app === 'word') parsedState = await parseWordDocx(uint8);
+      else if (ex.app === 'excel') parsedState = await parseExcelXlsx(uint8);
+      else parsedState = await parsePowerPointPptx(uint8);
+
+      const report = gradeSubmission(ex.app, parsedState, ex.rubric);
+      let xpEarned = 0;
+      let user = null;
+      if (!dryRun && IS_STATIC_MODE) {
+        const recorded = staticStore.recordExternalGrade(
+          getStoredToken(),
+          exerciseId,
+          'icdl-desktop',
+          report,
+          res.fileName || ''
+        );
+        xpEarned = recorded.xpEarned;
+        user = recorded.user;
+      }
+      return { report, parsedState, fileName: res.fileName, xpEarned, user };
+    }
+
     if (IS_STATIC_MODE && !dryRun && res?.report) {
       const recorded = staticStore.recordExternalGrade(
         getStoredToken(),

@@ -29,21 +29,10 @@ jobs:
       - name: Install dependencies
         run: |
           npm install
-          npm install --prefix server
           npm install --prefix client
 
-      - name: Seed & generate sample materials manifest
-        run: node server/src/seed.js
-
-      - name: Build static frontend
-        env:
-          VITE_STATIC_MODE: "true"
-        run: npm run build --prefix client
-
-      - name: Bundle materials into client/dist/materials
-        run: |
-          mkdir -p client/dist/materials
-          cp -r materials/* client/dist/materials/
+      - name: Build static frontend & portable agent zip
+        run: node scripts/build-static.mjs
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

@@ -496,6 +496,25 @@ function Invoke-SkillsboxGrade([bool]$isFinalSubmit) {
     $url = "$($cfg.apiBase)/api/desktop-agent/collect/$($cfg.exerciseId)"
     $resp = Invoke-RestMethod -Uri $url -Method Post -Headers $headers -ContentType "application/json; charset=utf-8" -Body $bodyObj
 
+    if ($resp.portableRelay) {
+      $script:lastScoreText = "Đã gửi về Web chấm!"
+      $lblScorePill.ForeColor = $skillsBlue
+      Refresh-QuestionUI
+      if ($isFinalSubmit) {
+        [System.Windows.Forms.MessageBox]::Show(
+          "Đã lưu tệp bài thi và gửi sang cửa sổ trình duyệt OfficeEdu VN để chấm điểm chi tiết 2 lớp!",
+          "Đã thu bài - OfficeEdu VN",
+          [System.Windows.Forms.MessageBoxButtons]::OK,
+          [System.Windows.Forms.MessageBoxIcon]::Information
+        ) | Out-Null
+        $form.Close()
+      } elseif ($script:currentIdx -lt ($tasks.Count - 1)) {
+        $script:currentIdx++
+        Refresh-QuestionUI
+      }
+      return
+    }
+
     $r = $resp.report
     $script:lastScoreText = "$($r.totalScore)/10 (" + $(if ($r.passed) { "Đạt" } else { "Chưa đạt" }) + ")"
     $lblScorePill.ForeColor = if ($r.passed) { $passColor } else { $failColor }
