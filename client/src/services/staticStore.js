@@ -352,6 +352,36 @@ export const staticStore = {
     return { report, parsedState, fileName: file.name, xpEarned, user: profile };
   },
 
+  recordExternalGrade(token, exerciseId, mode, report, fileName = '') {
+    const db = loadDb();
+    const ex = db.exercises.find((e) => e.id === exerciseId);
+    const userId = getCurrentUserIdFromToken(token);
+    if (!ex || !userId || !report) return { xpEarned: 0, user: null };
+    const prevPassed = db.submissions.some((s) => s.userId === userId && s.exerciseId === ex.id && s.passed);
+    const anyPrev = db.submissions.some((s) => s.userId === userId && s.exerciseId === ex.id);
+    let xpEarned = 0;
+    if (report.passed && !prevPassed) xpEarned = ex.xpReward;
+    else if (!anyPrev) xpEarned = Math.round(ex.xpReward * 0.25);
+
+    db.submissions.push({
+      id: Date.now(),
+      userId,
+      exerciseId: ex.id,
+      app: ex.app,
+      mode,
+      score: report.totalScore,
+      layer1Score: report.layer1Score,
+      layer2Score: report.layer2Score,
+      passed: report.passed,
+      xpEarned,
+      fileName,
+      createdAt: new Date().toISOString(),
+    });
+    awardStaticBadges(db, userId, xpEarned, { app: ex.app, score: report.totalScore });
+    saveDb(db);
+    return { xpEarned, user: buildUserProfile(db, userId) };
+  },
+
   async getMySubmissions(token) {
     const db = loadDb();
     const userId = getCurrentUserIdFromToken(token);

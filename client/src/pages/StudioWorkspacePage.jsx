@@ -221,6 +221,17 @@ export default function StudioWorkspacePage() {
     }
   };
 
+  const handleRecheckAgent = async () => {
+    const status = await api.getDesktopAgentStatus();
+    setAgentStatus(status);
+    if (status?.available) {
+      setError('');
+      setXpToast(`Đã kết nối thành công với OfficeEdu Local Agent (${status.names?.[exercise.app] || 'Windows'})!`);
+    } else {
+      setError('Vẫn chưa thấy Local Agent chạy ở http://localhost:3001 trên máy tính. Hãy chạy start.bat trên máy Windows rồi bấm Kiểm tra lại, hoặc chuyển sang Web Studio / Tải đề & Nộp file.');
+    }
+  };
+
   const handleCollectAndGradeDesktop = async (dryRun = false) => {
     setBusy(true);
     setError('');
@@ -600,8 +611,8 @@ export default function StudioWorkspacePage() {
                 {[
                   {
                     label: 'Hệ điều hành (Operating System)',
-                    val: agentStatus?.isWindows ? 'Windows' : navigator.platform || 'Web',
-                    ok: agentStatus?.isWindows ?? false,
+                    val: agentStatus?.isWindows || navigator.userAgent.includes('Windows') ? 'Windows' : navigator.platform || 'Web',
+                    ok: Boolean(agentStatus?.isWindows || navigator.userAgent.includes('Windows')),
                   },
                   {
                     label: 'Độ phân giải màn hình (Resolution)',
@@ -615,12 +626,16 @@ export default function StudioWorkspacePage() {
                   },
                   {
                     label: 'Thanh Đề thi ghim nổi (Local Agent & WinForms HUD)',
-                    val: agentStatus?.hudSupported ? 'Đã cài đặt (Always-on-Top + Win32 Snap)' : 'Chưa kết nối Local Server',
+                    val: agentStatus?.hudSupported
+                      ? 'Đã kết nối Local Agent (Always-on-Top + Win32 Snap)'
+                      : 'Chưa bật Local Agent trên máy (cổng 3001)',
                     ok: Boolean(agentStatus?.hudSupported),
                   },
                   {
                     label: `Ứng dụng Microsoft Office (${appTheme.short})`,
-                    val: agentStatus?.apps?.[exercise.app] ? `${installedAppName} (1/1)` : 'Chưa phát hiện file thực thi',
+                    val: agentStatus?.apps?.[exercise.app]
+                      ? `${installedAppName} (1/1)`
+                      : 'Cần bật Local Agent (start.bat) để gọi trực tiếp',
                     ok: Boolean(agentStatus?.apps?.[exercise.app]),
                   },
                 ].map((row, idx) => (
@@ -633,12 +648,44 @@ export default function StudioWorkspacePage() {
                           row.ok ? 'bg-[#047857]' : 'bg-amber-500'
                         }`}
                       >
-                        {row.ok ? 'OK' : 'WEB'}
+                        {row.ok ? 'OK' : 'CHỜ AGENT'}
                       </span>
                     </div>
                   </div>
                 ))}
               </div>
+
+              {!agentStatus?.available && (
+                <div className="border-t border-amber-200 bg-amber-50/80 px-5 py-3 text-xs text-amber-950">
+                  <div className="font-bold">
+                    Bạn đang mở từ web công khai ({window.location.hostname}) — Trình duyệt không thể tự mở phần mềm .exe trên máy nếu chưa bật Local Agent:
+                  </div>
+                  <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[11px]">
+                    <li>
+                      <strong>Cách 1 (Thi gọi PowerPoint/Word/Excel thật như Skillsbox):</strong> Mở file <code className="rounded bg-white px-1 font-mono font-bold">start.bat</code> trên máy tính Windows của bạn để chạy Local Agent (cổng <code className="font-mono">3001</code>), sau đó bấm <strong>Kiểm tra lại Local Agent</strong>.
+                    </li>
+                    <li>
+                      <strong>Cách 2 (Không cần bật Local Agent):</strong> Bấm nút <strong>Tải đề {ext}</strong> ở thanh trên để làm trên Office máy bạn rồi bấm <strong>Nộp file {ext}</strong>, hoặc chuyển sang <strong>Web Studio (Ở dưới)</strong> để làm ngay trên trình duyệt!
+                    </li>
+                  </ul>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <button
+                      onClick={handleRecheckAgent}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B74B8] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#085D94]"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Kiểm tra lại kết nối Local Agent
+                    </button>
+                    <button
+                      onClick={() => setPracticeMode('studio')}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#185ABD] bg-white px-3.5 py-1.5 text-xs font-bold text-[#185ABD] hover:bg-blue-50"
+                    >
+                      <Laptop className="h-3.5 w-3.5" />
+                      Mở Web Studio làm luôn trên trình duyệt
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3">
                 <div className="flex flex-wrap items-center gap-2">

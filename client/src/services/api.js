@@ -49,6 +49,43 @@ async function apiFetch(path, options = {}) {
   return res;
 }
 
+const LOCAL_AGENT_BASES = ['http://127.0.0.1:3001', 'http://localhost:3001'];
+let detectedAgentBase = '';
+
+async function fetchLocalAgent(path, options = {}) {
+  const bases = IS_STATIC_MODE
+    ? (detectedAgentBase ? [detectedAgentBase] : LOCAL_AGENT_BASES)
+    : [''];
+
+  let lastErr = null;
+  for (const base of bases) {
+    try {
+      const headers = { ...(options.headers || {}) };
+      if (!IS_STATIC_MODE) {
+        const token = getStoredToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
+      }
+      if (options.body && !(options.body instanceof FormData) && !headers['Content-Type']) {
+        headers['Content-Type'] = 'application/json';
+      }
+      const res = await fetch(`${base}${path}`, { ...options, headers });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok) {
+        if (contentType.includes('application/json')) {
+          const errData = await res.json();
+          throw new Error(errData.error || `Lỗi máy chủ (${res.status})`);
+        }
+        throw new Error(`Lỗi máy chủ (${res.status})`);
+      }
+      if (IS_STATIC_MODE && base) detectedAgentBase = base;
+      return contentType.includes('application/json') ? res.json() : res;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error('Chưa kết nối được OfficeEdu Local Agent (http://localhost:3001).');
+}
+
 export const api = {
   isStaticMode: IS_STATIC_MODE,
 
@@ -169,44 +206,62 @@ export const api = {
   },
 
   async getDesktopAgentStatus() {
-    if (IS_STATIC_MODE) return { available: false, apps: {}, names: {} };
     try {
-      return await apiFetch('/api/desktop-agent/status');
+      return await fetchLocalAgent('/api/desktop-agent/status');
     } catch {
-      return { available: false, apps: {}, names: {} };
+      return { available: false, isWindows: navigator.userAgent.includes('Windows'), apps: {}, names: {} };
     }
   },
 
   async launchDesktopOffice(exerciseId, { reset = false, launchHud = true } = {}) {
-    if (IS_STATIC_MODE) {
-      throw new Error('Chế độ gọi trực tiếp Microsoft Office trên máy tính chỉ hoạt động khi chạy qua máy chủ nội bộ (start.bat / http://localhost:3001).');
+    try {
+      return await fetchLocalAgent(`/api/desktop-agent/launch/${exerciseId}`, {
+        method: 'POST',
+        body: JSON.stringify({ reset, launchHud }),
+      });
+    } catch (err) {
+      if (IS_STATIC_MODE) {
+        throw new Error(
+          'Chưa kết nối được OfficeEdu Local Agent trên máy tính (cổng 3001). Hãy chạy file start.bat trên máy Windows trước, hoặc dùng nút "Tải đề" + "Nộp file" / "Web Studio".'
+        );
+      }
+      throw err;
     }
-    return apiFetch(`/api/desktop-agent/launch/${exerciseId}`, {
-      method: 'POST',
-      body: JSON.stringify({ reset, launchHud }),
-    });
   },
 
   async launchDesktopHudOnly(exerciseId) {
-    if (IS_STATIC_MODE) return { ok: false };
-    return apiFetch(`/api/desktop-agent/hud/${exerciseId}`, {
+    return fetchLocalAgent(`/api/desktop-agent/hud/${exerciseId}`, {
       method: 'POST',
     });
   },
 
   async pollDesktopExamFile(exerciseId) {
-    if (IS_STATIC_MODE) return { exists: false };
-    return apiFetch(`/api/desktop-agent/poll/${exerciseId}`);
+    try {
+      return await fetchLocalAgent(`/api/desktop-agent/poll/${exerciseId}`);
+    } catch {
+      return { exists: false };
+    }
   },
 
   async collectAndGradeDesktopExam(exerciseId, { dryRun = false } = {}) {
-    if (IS_STATIC_MODE) {
-      throw new Error('Vui lòng dùng nút Nộp file thủ công khi ở chế độ Web tĩnh.');
-    }
-    return apiFetch(`/api/desktop-agent/collect/${exerciseId}`, {
+    const res = await fetchLocalAgent(`/api/desktop-agent/collect/${exerciseId}`, {
       method: 'POST',
       body: JSON.stringify({ dryRun }),
     });
+    if (IS_STATIC_MODE && !dryRun && res?.report) {
+      const recorded = staticStore.recordExternalGrade(
+        getStoredToken(),
+        exerciseId,
+        'icdl-desktop',
+        res.report,
+        res.fileName || ''
+      );
+      if (recorded.user) {
+        res.xpEarned = recorded.xpEarned;
+        res.user = recorded.user;
+      }
+    }
+    return res;
   },
 };
 
