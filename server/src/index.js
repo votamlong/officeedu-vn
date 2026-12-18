@@ -182,6 +182,25 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({ user: profile });
 });
 
+app.post('/api/auth/change-password', requireAuth, (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({ error: 'Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.' });
+  }
+  if (String(newPassword).length < 4) {
+    return res.status(400).json({ error: 'Mật khẩu mới phải có ít nhất 4 ký tự.' });
+  }
+  const db = getDb();
+  const user = db.prepare('SELECT id, password_hash FROM users WHERE id = ?').get(req.user.id);
+  if (!user) return res.status(404).json({ error: 'Không tìm thấy tài khoản.' });
+  if (!bcrypt.compareSync(String(currentPassword), user.password_hash)) {
+    return res.status(401).json({ error: 'Mật khẩu hiện tại không đúng.' });
+  }
+  const nextHash = bcrypt.hashSync(String(newPassword), 10);
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(nextHash, req.user.id);
+  res.json({ message: 'Đã đổi mật khẩu thành công!' });
+});
+
 // =========================================================================
 // LESSONS
 // =========================================================================
@@ -583,6 +602,24 @@ app.get('/api/teacher/students', requireAuth, requireTeacher, (req, res) => {
   const db = getDb();
   const students = getStudentRosterRows(db, req.query.grade, req.query.className);
   res.json({ students });
+});
+
+app.post('/api/teacher/students/:id/reset-password', requireAuth, requireTeacher, (req, res) => {
+  const studentId = Number(req.params.id);
+  const { newPassword } = req.body || {};
+  if (!newPassword || String(newPassword).length < 4) {
+    return res.status(400).json({ error: 'Mật khẩu mới phải có ít nhất 4 ký tự.' });
+  }
+  const db = getDb();
+  const student = db.prepare('SELECT id, full_name, username, role FROM users WHERE id = ?').get(studentId);
+  if (!student || student.role !== 'student') {
+    return res.status(404).json({ error: 'Không tìm thấy tài khoản học sinh.' });
+  }
+  const nextHash = bcrypt.hashSync(String(newPassword), 10);
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(nextHash, studentId);
+  res.json({
+    message: `Đã đặt lại mật khẩu cho học sinh ${student.full_name} (${student.username}).`,
+  });
 });
 
 app.get('/api/teacher/export-csv', requireAuth, requireTeacher, (req, res) => {

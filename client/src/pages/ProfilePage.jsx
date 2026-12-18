@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, CheckCircle2, FileText, ShieldCheck, Sparkles, Star, Table, Trophy } from 'lucide-react';
+import { Award, CheckCircle2, FileText, KeyRound, ShieldCheck, Sparkles, Star, Table, Trophy } from 'lucide-react';
 import { BADGE_DEFINITIONS, APP_COLORS } from '@shared/constants.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
+import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
 
 const BADGE_ICONS = { Award, FileText, Table, Presentation: Sparkles, Star, ShieldCheck };
 
 export default function ProfilePage() {
   const { user } = useAuth();
   const [submissions, setSubmissions] = useState([]);
+  const [pwModalOpen, setPwModalOpen] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -42,6 +44,14 @@ export default function ProfilePage() {
           </span>
           <h1 className="mt-2 font-display text-3xl font-bold">{user.fullName}</h1>
           <p className="text-sm text-white/85">Danh hiệu: {lvl.title} (Cấp {lvl.level})</p>
+          <button
+            type="button"
+            onClick={() => setPwModalOpen(true)}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-white/20 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-white/30"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            Đổi mật khẩu tài khoản
+          </button>
         </div>
 
         <div className="w-full max-w-xs rounded-2xl bg-white/15 p-4 backdrop-blur">
@@ -61,6 +71,7 @@ export default function ProfilePage() {
       </div>
 
       {/* Badges */}
+      <ChangePasswordModal open={pwModalOpen} onClose={() => setPwModalOpen(false)} />
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="flex items-center gap-2 font-display text-xl font-bold text-slate-900">
           <Trophy className="h-5 w-5 text-[#FFAB19]" />

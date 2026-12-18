@@ -128,6 +128,30 @@ export async function handleGithubDbApi({
     return jsonResponse({ user: profile }, 200, request);
   }
 
+  // AUTH: CHANGE PASSWORD
+  if (url.pathname === '/api/auth/change-password' && request.method === 'POST') {
+    if (!authUser) return jsonResponse({ error: 'Vui lòng đăng nhập.' }, 401, request);
+    const { currentPassword, newPassword } = await request.json();
+    if (!currentPassword || !newPassword) {
+      return jsonResponse({ error: 'Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.' }, 400, request);
+    }
+    if (String(newPassword).length < 4) {
+      return jsonResponse({ error: 'Mật khẩu mới phải có ít nhất 4 ký tự.' }, 400, request);
+    }
+    const { db } = await gh.readDb();
+    const target = db.users.find((u) => u.id === authUser.id);
+    if (!target) return jsonResponse({ error: 'Không tìm thấy tài khoản.' }, 404, request);
+    const valid = await verifyPassword(currentPassword, target.passwordHash);
+    if (!valid) return jsonResponse({ error: 'Mật khẩu hiện tại không đúng.' }, 401, request);
+
+    const nextHash = await hashPassword(newPassword);
+    await gh.mutateDb((wdb) => {
+      const u = wdb.users.find((item) => item.id === authUser.id);
+      if (u) u.passwordHash = nextHash;
+    }, `Change password for ${authUser.username}`);
+    return jsonResponse({ message: 'Đã đổi mật khẩu thành công!' }, 200, request);
+  }
+
   // LESSONS
   if (url.pathname === '/api/lessons' && request.method === 'GET') {
     const completedMap = {};
@@ -579,6 +603,33 @@ export async function handleGithubDbApi({
     }
     const { db } = await gh.readDb();
     return jsonResponse({ students: buildRoster(db) }, 200, request);
+  }
+
+  const resetPwMatch = url.pathname.match(/^\/api\/teacher\/students\/([^/]+)\/reset-password$/);
+  if (resetPwMatch && request.method === 'POST') {
+    if (!authUser || authUser.role !== 'teacher') {
+      return jsonResponse({ error: 'Chỉ giáo viên mới có quyền đặt lại mật khẩu.' }, 403, request);
+    }
+    const studentId = Number(resetPwMatch[1]);
+    const { newPassword } = await request.json();
+    if (!newPassword || String(newPassword).length < 4) {
+      return jsonResponse({ error: 'Mật khẩu mới phải có ít nhất 4 ký tự.' }, 400, request);
+    }
+    const nextHash = await hashPassword(newPassword);
+    const studentInfo = await gh.mutateDb((wdb) => {
+      const st = wdb.users.find((u) => u.id === studentId && u.role === 'student');
+      if (!st) return null;
+      st.passwordHash = nextHash;
+      return { fullName: st.fullName, username: st.username };
+    }, `Teacher ${authUser.username} reset password for student #${studentId}`);
+    if (!studentInfo) {
+      return jsonResponse({ error: 'Không tìm thấy tài khoản học sinh.' }, 404, request);
+    }
+    return jsonResponse(
+      { message: `Đã đặt lại mật khẩu cho học sinh ${studentInfo.fullName} (${studentInfo.username}).` },
+      200,
+      request
+    );
   }
 
   if (url.pathname === '/api/teacher/export-csv' && request.method === 'GET') {

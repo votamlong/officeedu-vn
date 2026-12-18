@@ -211,6 +211,12 @@ export const api = {
     return apiFetch('/api/auth/me');
   },
 
+  async changePassword(payload) {
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.changePassword(getStoredToken(), payload);
+    return apiFetch('/api/auth/change-password', { method: 'POST', body: JSON.stringify(payload) });
+  },
+
   async getLessons() {
     await initBackendMode();
     if (useStaticFallback()) return staticStore.getLessons(getStoredToken());
@@ -320,6 +326,15 @@ export const api = {
     if (filters.grade) qs.set('grade', filters.grade);
     if (filters.className) qs.set('className', filters.className);
     return apiFetch(`/api/teacher/students?${qs.toString()}`);
+  },
+
+  async resetStudentPassword(studentId, newPassword) {
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.resetStudentPassword(getStoredToken(), studentId, newPassword);
+    return apiFetch(`/api/teacher/students/${encodeURIComponent(studentId)}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify({ newPassword }),
+    });
   },
 
   async exportTeacherCsv(filters = {}) {

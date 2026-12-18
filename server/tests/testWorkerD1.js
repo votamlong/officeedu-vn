@@ -105,6 +105,56 @@ async function run() {
   const foundStu = roster.students.find((s) => s.username === 'tu8a5');
   assert.ok(foundStu, 'Giáo viên phải thấy học sinh vừa đăng ký từ nơi khác');
   assert.equal(foundStu.excelScore, 10, 'Giáo viên phải thấy điểm 10 Excel của học sinh');
+
+  // 5. Password change (student & teacher) + teacher reset student password on D1
+  const stuChg = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regData.token}` },
+      body: JSON.stringify({ currentPassword: 'password123', newPassword: 'tuNew456' }),
+    }),
+    env
+  );
+  assert.equal(stuChg.status, 200);
+  const stuNewLogin = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'tu8a5', password: 'tuNew456' }),
+    }),
+    env
+  );
+  assert.equal(stuNewLogin.status, 200);
+
+  const teaChg = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${teaLogin.token}` },
+      body: JSON.stringify({ currentPassword: '123456', newPassword: 'gvD1New' }),
+    }),
+    env
+  );
+  assert.equal(teaChg.status, 200);
+
+  const teaReset = await worker.fetch(
+    new Request(`https://officeedu-vn.votamlong.workers.dev/api/teacher/students/${foundStu.id}/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${teaLogin.token}` },
+      body: JSON.stringify({ newPassword: 'tuReset999' }),
+    }),
+    env
+  );
+  assert.equal(teaReset.status, 200);
+  const stuAfterReset = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'tu8a5', password: 'tuReset999' }),
+    }),
+    env
+  );
+  assert.equal(stuAfterReset.status, 200);
+
   console.log('Cloudflare Worker + D1 multi-user live sync test PASSED:', foundStu);
 }
 

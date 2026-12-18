@@ -121,6 +121,46 @@ async function run() {
     assert.equal(csvBuf[2], 0xbf);
     console.log('  [CSV Export] Có chuẩn UTF-8 BOM (EF BB BF) mở tiếng Việt chuẩn trên Excel.');
 
+    // Change password (student + teacher) & Teacher reset student password
+    const stuChg = await fetch(`${baseUrl}/api/auth/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${stuLogin.token}` },
+      body: JSON.stringify({ currentPassword: '123456', newPassword: 'hsLocal2026' }),
+    });
+    assert.equal(stuChg.status, 200);
+    const stuLoginNew = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'hocsinh', password: 'hsLocal2026' }),
+    });
+    assert.equal(stuLoginNew.status, 200);
+
+    const teaChg = await fetch(`${baseUrl}/api/auth/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${teaLogin.token}` },
+      body: JSON.stringify({ currentPassword: '123456', newPassword: 'gvLocal2026' }),
+    });
+    assert.equal(teaChg.status, 200);
+
+    const rosterData = await fetch(`${baseUrl}/api/teacher/students`, {
+      headers: { Authorization: `Bearer ${teaLogin.token}` },
+    }).then((r) => r.json());
+    const hsRow = rosterData.students.find((s) => s.username === 'hocsinh');
+    assert.ok(hsRow);
+    const resetStuRes = await fetch(`${baseUrl}/api/teacher/students/${hsRow.id}/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${teaLogin.token}` },
+      body: JSON.stringify({ newPassword: 'hsReset2026' }),
+    });
+    assert.equal(resetStuRes.status, 200);
+    const stuAfterReset = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'hocsinh', password: 'hsReset2026' }),
+    });
+    assert.equal(stuAfterReset.status, 200);
+    console.log('  [Password Flow] Đổi mật khẩu (HS + GV) & GV đặt lại mật khẩu HS hoạt động chính xác.');
+
     // Desktop Agent detection & collect/grade test (without spawning GUI window)
     const agentStatus = await fetch(`${baseUrl}/api/desktop-agent/status`).then((r) => r.json());
     assert.equal(agentStatus.available, true);

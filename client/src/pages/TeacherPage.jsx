@@ -3,6 +3,7 @@ import {
   Download,
   FilePlus2,
   FolderUp,
+  KeyRound,
   Pencil,
   Plus,
   Trash2,
@@ -11,6 +12,7 @@ import {
 import { APP_COLORS, DRIVE_FOLDERS, GRADES, LEVELS } from '@shared/constants.js';
 import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
 
 export default function TeacherPage() {
   const { user, backendInfo } = useAuth();
@@ -22,6 +24,8 @@ export default function TeacherPage() {
   const [gradeFilter, setGradeFilter] = useState('');
   const [classFilter, setClassFilter] = useState('');
   const [notice, setNotice] = useState('');
+  const [pwModalOpen, setPwModalOpen] = useState(false);
+  const [resetTargetStudent, setResetTargetStudent] = useState(null);
 
   // Material upload
   const [uploadFolder, setUploadFolder] = useState(DRIVE_FOLDERS[0].id);
@@ -130,6 +134,17 @@ export default function TeacherPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setResetTargetStudent(null);
+              setPwModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-blue-50 hover:text-[#185ABD]"
+          >
+            <KeyRound className="h-4 w-4" />
+            Đổi mật khẩu GV
+          </button>
           {[
             { id: 'students', label: 'Danh sách & Bảng điểm', icon: Users },
             { id: 'exercises', label: 'Quản lý Bài tập', icon: FilePlus2 },
@@ -198,6 +213,15 @@ export default function TeacherPage() {
       )}
 
       {/* TAB 1: STUDENT ROSTER & CSV EXPORT */}
+      <ChangePasswordModal
+        open={pwModalOpen}
+        targetStudent={resetTargetStudent}
+        onClose={() => {
+          setPwModalOpen(false);
+          setResetTargetStudent(null);
+        }}
+        onSuccess={(msg) => setNotice(msg)}
+      />
       {tab === 'students' && (
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -242,6 +266,7 @@ export default function TeacherPage() {
                   <th className="px-4 py-3 text-[#107C41]">Điểm Excel</th>
                   <th className="px-4 py-3 text-[#C43E1C]">Điểm PowerPoint</th>
                   <th className="px-4 py-3">Trung bình</th>
+                  <th className="px-4 py-3 text-right">Tài khoản</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -260,6 +285,19 @@ export default function TeacherPage() {
                     <td className="px-4 py-3 font-bold text-[#107C41]">{st.excelScore ?? '—'}</td>
                     <td className="px-4 py-3 font-bold text-[#C43E1C]">{st.pptScore ?? '—'}</td>
                     <td className="px-4 py-3 font-bold text-slate-900">{st.avgScore ?? '—'}</td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetTargetStudent(st);
+                          setPwModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:border-[#185ABD] hover:bg-blue-50 hover:text-[#185ABD]"
+                      >
+                        <KeyRound className="h-3 w-3" />
+                        Đặt lại MK
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

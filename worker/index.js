@@ -593,6 +593,25 @@ export default {
           return jsonResponse({ user: profile }, 200, request);
         }
 
+        // AUTH: CHANGE PASSWORD
+        if (url.pathname === '/api/auth/change-password' && request.method === 'POST') {
+          if (!authUser) return jsonResponse({ error: 'Vui lòng đăng nhập.' }, 401, request);
+          const { currentPassword, newPassword } = await request.json();
+          if (!currentPassword || !newPassword) {
+            return jsonResponse({ error: 'Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.' }, 400, request);
+          }
+          if (String(newPassword).length < 4) {
+            return jsonResponse({ error: 'Mật khẩu mới phải có ít nhất 4 ký tự.' }, 400, request);
+          }
+          const user = await db.prepare('SELECT id, password_hash FROM users WHERE id = ?').bind(authUser.id).first();
+          if (!user) return jsonResponse({ error: 'Không tìm thấy tài khoản.' }, 404, request);
+          const valid = await verifyPassword(currentPassword, user.password_hash);
+          if (!valid) return jsonResponse({ error: 'Mật khẩu hiện tại không đúng.' }, 401, request);
+          const nextHash = await hashPassword(newPassword);
+          await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(nextHash, authUser.id).run();
+          return jsonResponse({ message: 'Đã đổi mật khẩu thành công!' }, 200, request);
+        }
+
         // LESSONS LIST
         if (url.pathname === '/api/lessons' && request.method === 'GET') {
           const completedMap = {};
@@ -983,6 +1002,32 @@ export default {
             url.searchParams.get('className')
           );
           return jsonResponse({ students }, 200, request);
+        }
+
+        const resetPwMatch = url.pathname.match(/^\/api\/teacher\/students\/([^/]+)\/reset-password$/);
+        if (resetPwMatch && request.method === 'POST') {
+          if (!authUser || authUser.role !== 'teacher') {
+            return jsonResponse({ error: 'Chỉ giáo viên mới có quyền đặt lại mật khẩu.' }, 403, request);
+          }
+          const studentId = Number(resetPwMatch[1]);
+          const { newPassword } = await request.json();
+          if (!newPassword || String(newPassword).length < 4) {
+            return jsonResponse({ error: 'Mật khẩu mới phải có ít nhất 4 ký tự.' }, 400, request);
+          }
+          const student = await db
+            .prepare('SELECT id, full_name, username, role FROM users WHERE id = ?')
+            .bind(studentId)
+            .first();
+          if (!student || student.role !== 'student') {
+            return jsonResponse({ error: 'Không tìm thấy tài khoản học sinh.' }, 404, request);
+          }
+          const nextHash = await hashPassword(newPassword);
+          await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(nextHash, studentId).run();
+          return jsonResponse(
+            { message: `Đã đặt lại mật khẩu cho học sinh ${student.full_name} (${student.username}).` },
+            200,
+            request
+          );
         }
 
         if (url.pathname === '/api/teacher/export-csv' && request.method === 'GET') {

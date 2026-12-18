@@ -104,6 +104,74 @@ async function run() {
   const found = roster.students.find((s) => s.username === 'chau6a4');
   assert.ok(found, 'Giáo viên phải nhận được tài khoản học sinh lưu trên GitHub DB');
   assert.equal(found.wordScore, 10, 'Giáo viên phải thấy điểm Word 10/10');
+
+  // 5. Student & Teacher change-password + Teacher reset-password on GitHub DB
+  const stuChg = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reg.token}` },
+      body: JSON.stringify({ currentPassword: 'password123', newPassword: 'chauNew456' }),
+    }),
+    env
+  );
+  assert.equal(stuChg.status, 200);
+  const oldStuLogin = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'chau6a4', password: 'password123' }),
+    }),
+    env
+  );
+  assert.equal(oldStuLogin.status, 401);
+  const newStuLogin = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'chau6a4', password: 'chauNew456' }),
+    }),
+    env
+  );
+  assert.equal(newStuLogin.status, 200);
+
+  const teaChg = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tea.token}` },
+      body: JSON.stringify({ currentPassword: '123456', newPassword: 'gvNew789' }),
+    }),
+    env
+  );
+  assert.equal(teaChg.status, 200);
+  const teaNewLogin = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'giaovien', password: 'gvNew789' }),
+    }),
+    env
+  );
+  assert.equal(teaNewLogin.status, 200);
+
+  const resetRes = await worker.fetch(
+    new Request(`https://officeedu-vn.votamlong.workers.dev/api/teacher/students/${found.id}/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tea.token}` },
+      body: JSON.stringify({ newPassword: 'resetByTeacher1' }),
+    }),
+    env
+  );
+  assert.equal(resetRes.status, 200);
+  const stuResetLogin = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'chau6a4', password: 'resetByTeacher1' }),
+    }),
+    env
+  );
+  assert.equal(stuResetLogin.status, 200);
+
   console.log('GitHub Repo JSON Live DB test PASSED:', found);
 }
 

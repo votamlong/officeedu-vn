@@ -135,6 +135,26 @@ export const staticStore = {
     return { user: profile };
   },
 
+  async changePassword(token, { currentPassword, newPassword }) {
+    const db = loadDb();
+    const userId = getCurrentUserIdFromToken(token);
+    if (!userId) throw new Error('Vui lòng đăng nhập.');
+    if (!currentPassword || !newPassword) {
+      throw new Error('Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.');
+    }
+    if (String(newPassword).length < 4) {
+      throw new Error('Mật khẩu mới phải có ít nhất 4 ký tự.');
+    }
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) throw new Error('Không tìm thấy tài khoản.');
+    if (user.password !== String(currentPassword)) {
+      throw new Error('Mật khẩu hiện tại không đúng.');
+    }
+    user.password = String(newPassword);
+    saveDb(db);
+    return { message: 'Đã đổi mật khẩu thành công!' };
+  },
+
   async getLessons(token) {
     const db = loadDb();
     const userId = getCurrentUserIdFromToken(token);
@@ -508,6 +528,23 @@ export const staticStore = {
       };
     });
     return { students: rows };
+  },
+
+  async resetStudentPassword(token, studentId, newPassword) {
+    const db = loadDb();
+    const userId = getCurrentUserIdFromToken(token);
+    const teacher = db.users.find((u) => u.id === userId);
+    if (!teacher || teacher.role !== 'teacher') {
+      throw new Error('Chỉ giáo viên mới có quyền đặt lại mật khẩu.');
+    }
+    if (!newPassword || String(newPassword).length < 4) {
+      throw new Error('Mật khẩu mới phải có ít nhất 4 ký tự.');
+    }
+    const student = db.users.find((u) => u.id === Number(studentId) && u.role === 'student');
+    if (!student) throw new Error('Không tìm thấy tài khoản học sinh.');
+    student.password = String(newPassword);
+    saveDb(db);
+    return { message: `Đã đặt lại mật khẩu cho học sinh ${student.fullName} (${student.username}).` };
   },
 
   async exportTeacherCsv(token, filters = {}) {
