@@ -29,6 +29,11 @@ import {
   readAndParseExamFile,
   recordLatestDesktopResult,
 } from './desktopAgent.js';
+import { computeOfficeStudentAnalytics } from '../../shared/studentAnalytics.js';
+import {
+  generateOfficeExerciseWithGemini,
+  analyzeOfficeSelectionWithGemini,
+} from '../../shared/geminiAi.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
@@ -129,7 +134,12 @@ function getUserProfile(db, userId) {
 // HEALTH & AUTH
 // =========================================================================
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'OfficeEdu VN API', timestamp: new Date().toISOString() });
+  res.json({
+    ok: true,
+    service: 'OfficeEdu VN API',
+    hasServerGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+    timestamp: new Date().toISOString(),
+  });
 });
 
 app.post('/api/auth/register', (req, res) => {
@@ -743,6 +753,73 @@ app.get('/api/teacher/export-csv', requireAuth, requireTeacher, (req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="Bang-diem-OfficeEdu-VN.csv"');
   res.send(Buffer.from(csvWithBom, 'utf8'));
+});
+
+function computeLocalAnalytics(db, gradeFilter, classFilter) {
+  const users = db.prepare("SELECT id, username, full_name, role, grade, class_name, xp FROM users WHERE role = 'student'").all();
+  const submissions = db.prepare('SELECT id, user_id, exercise_id, app, mode, score, passed, created_at FROM submissions').all();
+  const lessonProgress = db.prepare('SELECT user_id, lesson_id FROM lesson_progress').all();
+  const exercises = db.prepare('SELECT id, app, grade, level, title FROM exercises').all();
+  return computeOfficeStudentAnalytics({
+    users,
+    submissions,
+    lessonProgress,
+    exercises,
+    gradeFilter: gradeFilter || '',
+    classFilter: classFilter || '',
+  });
+}
+
+app.get('/api/teacher/analytics', requireAuth, requireTeacher, (req, res) => {
+  const db = getDb();
+  const analytics = computeLocalAnalytics(db, req.query.grade, req.query.className);
+  res.json({ analytics });
+});
+
+app.post('/api/teacher/ai/generate-problem', requireAuth, requireTeacher, async (req, res) => {
+  const body = req.body || {};
+  const effectiveKey = String(body.apiKey || process.env.GEMINI_API_KEY || '').trim();
+  if (!effectiveKey) {
+    return res.status(400).json({ error: 'Vui lòng nhập Gemini API Key để tạo bài tập bằng AI.' });
+  }
+  try {
+    const result = await generateOfficeExerciseWithGemini({
+      apiKey: effectiveKey,
+      model: body.model || 'gemini-4-hydrogen',
+      app: body.app || 'word',
+      grade: Number(body.grade || 8),
+      level: body.level || 'kha',
+      folderId: body.folderId || '',
+      topic: body.topic || '',
+      focusSkills: body.focusSkills || '',
+      customInstructions: body.customInstructions || '',
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Lỗi khi gọi Gemini AI soạn bài.' });
+  }
+});
+
+app.post('/api/teacher/ai/analyze-students', requireAuth, requireTeacher, async (req, res) => {
+  const body = req.body || {};
+  const effectiveKey = String(body.apiKey || process.env.GEMINI_API_KEY || '').trim();
+  if (!effectiveKey) {
+    return res.status(400).json({ error: 'Vui lòng nhập Gemini API Key để chạy cố vấn AI.' });
+  }
+  try {
+    const db = getDb();
+    const analytics = computeLocalAnalytics(db, body.grade, body.className);
+    const result = await analyzeOfficeSelectionWithGemini({
+      apiKey: effectiveKey,
+      model: body.model || 'gemini-4-hydrogen',
+      analytics,
+      targetExam: body.targetExam || 'Đội tuyển Tin học trẻ / Chứng chỉ IC3 - MOS - ICDL',
+      gradeFilter: body.grade || '',
+    });
+    return res.json({ ...result, analytics });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Lỗi khi gọi Gemini AI phân tích học sinh.' });
+  }
 });
 
 // =========================================================================

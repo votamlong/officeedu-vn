@@ -1,6 +1,10 @@
 import { staticStore } from './staticStore.js';
 import { gradeSubmission } from '@shared/autoGrader.js';
 import {
+  generateOfficeExerciseWithGemini,
+  analyzeOfficeSelectionWithGemini,
+} from '@shared/geminiAi.js';
+import {
   exportWordDocxBuffer,
   exportExcelXlsxBuffer,
   exportPowerPointPptxBuffer,
@@ -49,12 +53,25 @@ let backendState = {
   liveDb: !IS_STATIC_MODE,
   mode: IS_STATIC_MODE ? 'checking' : 'local-sqlite',
   apiBase: '',
+  hasServerGeminiKey: false,
 };
 let initPromise = null;
 
 export async function initBackendMode() {
   if (!IS_STATIC_MODE) {
-    backendState = { initialized: true, liveDb: true, mode: 'local-sqlite', apiBase: '' };
+    try {
+      const res = await fetch('/api/health');
+      const data = res.ok ? await res.json() : {};
+      backendState = {
+        initialized: true,
+        liveDb: true,
+        mode: 'local-sqlite',
+        apiBase: '',
+        hasServerGeminiKey: Boolean(data?.hasServerGeminiKey),
+      };
+    } catch {
+      backendState = { initialized: true, liveDb: true, mode: 'local-sqlite', apiBase: '', hasServerGeminiKey: false };
+    }
     return backendState;
   }
   if (initPromise) return initPromise;
@@ -79,6 +96,7 @@ export async function initBackendMode() {
               liveDb: true,
               mode: data.mode || 'cloudflare-d1',
               apiBase: base,
+              hasServerGeminiKey: Boolean(data?.hasServerGeminiKey),
             };
             return backendState;
           }
@@ -87,6 +105,7 @@ export async function initBackendMode() {
             liveDb: false,
             mode: 'static-fallback',
             apiBase: base,
+            hasServerGeminiKey: Boolean(data?.hasServerGeminiKey),
           };
           return backendState;
         }
@@ -100,6 +119,7 @@ export async function initBackendMode() {
       liveDb: false,
       mode: host.endsWith('.github.io') ? 'github-pages-static' : 'static-fallback',
       apiBase: '',
+      hasServerGeminiKey: false,
     };
     return backendState;
   })();
@@ -326,6 +346,48 @@ export const api = {
     if (filters.grade) qs.set('grade', filters.grade);
     if (filters.className) qs.set('className', filters.className);
     return apiFetch(`/api/teacher/students?${qs.toString()}`);
+  },
+
+  async getTeacherAnalytics(filters = {}) {
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.getTeacherAnalytics(getStoredToken(), filters);
+    const qs = new URLSearchParams();
+    if (filters.grade) qs.set('grade', filters.grade);
+    if (filters.className) qs.set('className', filters.className);
+    return apiFetch(`/api/teacher/analytics?${qs.toString()}`);
+  },
+
+  async aiGenerateExercise(payload) {
+    await initBackendMode();
+    if (useStaticFallback()) {
+      return generateOfficeExerciseWithGemini(payload);
+    }
+    return apiFetch('/api/teacher/ai/generate-problem', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async aiAnalyzeStudents(payload) {
+    await initBackendMode();
+    if (useStaticFallback()) {
+      const { analytics } = await staticStore.getTeacherAnalytics(getStoredToken(), {
+        grade: payload.grade,
+        className: payload.className,
+      });
+      const res = await analyzeOfficeSelectionWithGemini({
+        apiKey: payload.apiKey,
+        model: payload.model,
+        analytics,
+        targetExam: payload.targetExam,
+        gradeFilter: payload.grade,
+      });
+      return { ...res, analytics };
+    }
+    return apiFetch('/api/teacher/ai/analyze-students', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 
   async resetStudentPassword(studentId, newPassword) {

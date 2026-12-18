@@ -6,6 +6,11 @@ import {
   parseExcelXlsx,
   parsePowerPointPptx,
 } from '../shared/officeParsers.js';
+import { computeOfficeStudentAnalytics } from '../shared/studentAnalytics.js';
+import {
+  generateOfficeExerciseWithGemini,
+  analyzeOfficeSelectionWithGemini,
+} from '../shared/geminiAi.js';
 import { createGithubDbClient } from './githubDb.js';
 
 function arrayBufferToBase64(ab) {
@@ -793,6 +798,86 @@ export async function handleGithubDbApi({
         'Content-Disposition': 'attachment; filename="Bang-diem-OfficeEdu-VN.csv"',
       },
     });
+  }
+
+  // TEACHER ANALYTICS & TEAM SELECTION
+  if (url.pathname === '/api/teacher/analytics' && request.method === 'GET') {
+    if (!authUser || authUser.role !== 'teacher') {
+      return jsonResponse({ error: 'Chỉ giáo viên mới xem được phân tích tuyển chọn.' }, 403, request);
+    }
+    const { db } = await gh.readDb();
+    const analytics = computeOfficeStudentAnalytics({
+      users: db.users || [],
+      submissions: db.submissions || [],
+      lessonProgress: db.lessonProgress || [],
+      exercises: gh.getMergedExercises(db),
+      gradeFilter: url.searchParams.get('grade') || '',
+      classFilter: url.searchParams.get('className') || '',
+    });
+    return jsonResponse({ analytics }, 200, request);
+  }
+
+  // TEACHER AI: GENERATE EXERCISE WITH GEMINI API KEY
+  if (url.pathname === '/api/teacher/ai/generate-problem' && request.method === 'POST') {
+    if (!authUser || authUser.role !== 'teacher') {
+      return jsonResponse({ error: 'Chỉ giáo viên mới có quyền dùng trợ lý AI soạn bài tập.' }, 403, request);
+    }
+    const body = await request.json().catch(() => ({}));
+    const effectiveKey = String(body.apiKey || env.GEMINI_API_KEY || '').trim();
+    if (!effectiveKey) {
+      return jsonResponse({ error: 'Vui lòng nhập Gemini API Key để tạo bài tập bằng AI.' }, 400, request);
+    }
+    try {
+      const result = await generateOfficeExerciseWithGemini({
+        apiKey: effectiveKey,
+        model: body.model || 'gemini-4-hydrogen',
+        app: body.app || 'word',
+        grade: Number(body.grade || 8),
+        level: body.level || 'kha',
+        folderId: body.folderId || '',
+        topic: body.topic || '',
+        focusSkills: body.focusSkills || '',
+        customInstructions: body.customInstructions || '',
+        fetchImpl,
+      });
+      return jsonResponse(result, 200, request);
+    } catch (err) {
+      return jsonResponse({ error: err.message || 'Lỗi khi gọi Gemini AI soạn bài.' }, 400, request);
+    }
+  }
+
+  // TEACHER AI: ANALYZE STUDENTS FOR COMPETITION TEAM SELECTION
+  if (url.pathname === '/api/teacher/ai/analyze-students' && request.method === 'POST') {
+    if (!authUser || authUser.role !== 'teacher') {
+      return jsonResponse({ error: 'Chỉ giáo viên mới có quyền dùng cố vấn AI tuyển chọn.' }, 403, request);
+    }
+    const body = await request.json().catch(() => ({}));
+    const effectiveKey = String(body.apiKey || env.GEMINI_API_KEY || '').trim();
+    if (!effectiveKey) {
+      return jsonResponse({ error: 'Vui lòng nhập Gemini API Key để chạy cố vấn AI.' }, 400, request);
+    }
+    try {
+      const { db } = await gh.readDb();
+      const analytics = computeOfficeStudentAnalytics({
+        users: db.users || [],
+        submissions: db.submissions || [],
+        lessonProgress: db.lessonProgress || [],
+        exercises: gh.getMergedExercises(db),
+        gradeFilter: body.grade || '',
+        classFilter: body.className || '',
+      });
+      const result = await analyzeOfficeSelectionWithGemini({
+        apiKey: effectiveKey,
+        model: body.model || 'gemini-4-hydrogen',
+        analytics,
+        targetExam: body.targetExam || 'Đội tuyển Tin học trẻ / Chứng chỉ IC3 - MOS - ICDL',
+        gradeFilter: body.grade || '',
+        fetchImpl,
+      });
+      return jsonResponse({ ...result, analytics }, 200, request);
+    } catch (err) {
+      return jsonResponse({ error: err.message || 'Lỗi khi gọi Gemini AI phân tích học sinh.' }, 400, request);
+    }
   }
 
   return jsonResponse({ error: 'API endpoint not found' }, 404, request);

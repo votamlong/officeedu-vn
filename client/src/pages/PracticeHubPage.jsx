@@ -160,11 +160,18 @@ export default function PracticeHubPage() {
                 </div>
 
                 <h3 className="mt-3 font-display text-lg font-bold text-slate-900">{ex.title}</h3>
-                {ex.ppctRef && (
-                  <div className="mt-1 inline-block rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-[#0B74B8]">
-                    {ex.ppctRef}
-                  </div>
-                )}
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  {ex.ppctRef && (
+                    <span className="inline-block rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-[#0B74B8]">
+                      {ex.ppctRef}
+                    </span>
+                  )}
+                  {(ex.createdByAi || String(ex.id || '').startsWith('ex-ai-')) && (
+                    <span className="inline-block rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-[#185ABD]">
+                      GV / AI Gemini
+                    </span>
+                  )}
+                </div>
                 <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600">{ex.description}</p>
 
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-500">

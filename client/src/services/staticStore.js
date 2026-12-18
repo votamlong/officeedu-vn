@@ -1,6 +1,7 @@
 import { DRIVE_FOLDERS, calculateLevelFromXp } from '@shared/constants.js';
 import { LESSONS } from '@shared/lessonsData.js';
 import { gradeSubmission } from '@shared/autoGrader.js';
+import { computeOfficeStudentAnalytics } from '@shared/studentAnalytics.js';
 import {
   exportWordDocxBuffer,
   exportExcelXlsxBuffer,
@@ -237,6 +238,8 @@ export const staticStore = {
       grade: Number(payload.grade),
       level: payload.level || 'co-ban',
       folderId: payload.folderId || '07-DU-AN-THUC-HANH',
+      ppctRef: payload.ppctRef || '',
+      createdByAi: Boolean(payload.createdByAi),
       title: payload.title,
       description: payload.description || '',
       xpReward: Number(payload.xpReward || 80),
@@ -528,6 +531,22 @@ export const staticStore = {
       };
     });
     return { students: rows };
+  },
+
+  async getTeacherAnalytics(token, { grade, className } = {}) {
+    const db = loadDb();
+    const userId = getCurrentUserIdFromToken(token);
+    const user = db.users.find((u) => u.id === userId);
+    if (!user || user.role !== 'teacher') throw new Error('Chỉ giáo viên mới xem được phân tích tuyển chọn.');
+    const analytics = computeOfficeStudentAnalytics({
+      users: db.users || [],
+      submissions: db.submissions || [],
+      lessonProgress: db.lessonProgress || [],
+      exercises: db.exercises || [],
+      gradeFilter: grade || '',
+      classFilter: className || '',
+    });
+    return { analytics };
   },
 
   async resetStudentPassword(token, studentId, newPassword) {

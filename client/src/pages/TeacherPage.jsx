@@ -7,14 +7,18 @@ import {
   Pencil,
   Plus,
   ShieldCheck,
+  Sparkles,
   Trash2,
+  Trophy,
   UserPlus,
   Users,
+  Wand2,
 } from 'lucide-react';
 import { APP_COLORS, DRIVE_FOLDERS, GRADES, LEVELS } from '@shared/constants.js';
 import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
+import TeacherAiPanel from '../components/TeacherAiPanel.jsx';
 
 export default function TeacherPage() {
   const { user, backendInfo } = useAuth();
@@ -193,6 +197,8 @@ export default function TeacherPage() {
           </button>
           {[
             { id: 'students', label: 'Danh sách & Bảng điểm', icon: Users },
+            { id: 'selection', label: 'Tuyển chọn & Tiến bộ', icon: Trophy },
+            { id: 'ai-author', label: 'AI Gemini Soạn Đề', icon: Wand2 },
             { id: 'exercises', label: 'Quản lý Bài tập', icon: FilePlus2 },
             { id: 'materials', label: 'Tải lên Học liệu', icon: FolderUp },
             { id: 'teachers', label: 'Quản lý Giáo viên', icon: ShieldCheck },
@@ -351,6 +357,19 @@ export default function TeacherPage() {
             </table>
           </div>
         </div>
+      )}
+
+      {/* TAB 1.5 & 1.6: AI GEMINI AUTHORING & COMPETITION SELECTION */}
+      {(tab === 'selection' || tab === 'ai-author') && (
+        <TeacherAiPanel
+          mode={tab}
+          backendInfo={backendInfo}
+          gradeFilter={gradeFilter}
+          classFilter={classFilter}
+          onSwitchMode={(nextTab) => setTab(nextTab)}
+          onExercisePublished={loadExercises}
+          onNotice={(msg) => setNotice(msg)}
+        />
       )}
 
       {/* TAB 2: MANAGE EXERCISES */}
