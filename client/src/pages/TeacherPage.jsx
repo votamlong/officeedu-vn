@@ -156,7 +156,15 @@ export default function TeacherPage() {
         backendInfo.liveDb ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
             <div>
-              <strong>✓ Đang bật Dữ liệu Sống ({backendInfo.mode === 'cloudflare-d1' ? 'Cloudflare D1 Cloud' : 'SQLite Máy chủ'}):</strong>{' '}
+              <strong>
+                ✓ Đang bật Dữ liệu Sống (
+                {backendInfo.mode === 'github-db'
+                  ? 'Lưu trực tiếp trên GitHub Repo'
+                  : backendInfo.mode === 'cloudflare-d1'
+                  ? 'Cloudflare D1 Cloud'
+                  : 'SQLite Máy chủ'}
+                ):
+              </strong>{' '}
               Mọi học sinh đăng ký tài khoản và nộp bài từ bất kỳ thiết bị nào đều đồng bộ trực tiếp về bảng điểm Giáo viên.
             </div>
             <button
@@ -169,15 +177,15 @@ export default function TeacherPage() {
         ) : (
           <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
             <div className="font-bold text-sm">
-              ⚠ Chế độ Dữ liệu Tạm trên trình duyệt — Cần bật Cloudflare D1 để nhận tài khoản học sinh từ mọi nơi!
+              ⚠ Chế độ Dữ liệu Tạm trên trình duyệt — Bật lưu Database trên GitHub (hoặc D1) để nhận tài khoản học sinh từ mọi nơi!
             </div>
             <p className="mt-1">
-              Hiện tại Worker <code className="font-mono font-bold">officeedu-vn</code> chưa có binding <code className="font-mono font-bold">DB</code>. Chỉ mất 30 giây trong <strong>dash.cloudflare.com</strong> (miễn phí):
+              Để Worker <code className="font-mono font-bold">officeedu-vn</code> lưu toàn bộ học sinh &amp; điểm thi trực tiếp lên kho lưu trữ GitHub riêng tư (<code className="font-mono font-bold">votamlong/officeedu-db</code>) mà không lộ mật khẩu ra trình duyệt:
             </p>
             <ol className="mt-1.5 list-decimal space-y-0.5 pl-5">
-              <li>Vào <strong>Storage &amp; Databases → D1 SQL Database → Create</strong> (tạo database tên <code className="font-mono font-bold">officeedu-db</code>).</li>
-              <li>Vào <strong>Workers &amp; Pages → officeedu-vn → Settings → Bindings → Add → D1 database</strong>.</li>
-              <li>Đặt <strong>Variable name</strong> là <code className="rounded bg-white px-1 font-mono font-bold">DB</code>, chọn <code className="font-mono">officeedu-db</code> rồi bấm <strong>Deploy / Save</strong>.</li>
+              <li>Trên GitHub: vào <strong>Settings → Developer settings → Personal access tokens (Classic)</strong> tạo token có quyền <code className="rounded bg-white px-1 font-mono font-bold">repo</code> (hoặc Fine-grained token quyền Read &amp; Write Contents cho <code className="font-mono">officeedu-db</code>).</li>
+              <li>Trên <strong>dash.cloudflare.com → Workers &amp; Pages → officeedu-vn → Settings → Variables and Secrets → Add</strong>.</li>
+              <li>Chọn <strong>Type: Secret</strong>, điền <strong>Variable name:</strong> <code className="rounded bg-white px-1 font-mono font-bold">GITHUB_TOKEN</code>, dán token vào Value rồi bấm <strong>Deploy / Save</strong>.</li>
             </ol>
           </div>
         )

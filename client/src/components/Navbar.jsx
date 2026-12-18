@@ -48,11 +48,15 @@ export default function Navbar() {
               <span className="font-display text-lg font-bold tracking-tight text-slate-900">OfficeEdu VN</span>
               {backendInfo?.liveDb ? (
                 <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-[#16A34A]">
-                  {backendInfo.mode === 'cloudflare-d1' ? 'Cloud Live DB' : 'Live DB'}
+                  {backendInfo.mode === 'github-db'
+                    ? 'GitHub Live DB'
+                    : backendInfo.mode === 'cloudflare-d1'
+                    ? 'Cloud Live DB'
+                    : 'Live DB'}
                 </span>
               ) : (
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                  Cần gắn D1 / Local
+                  Cần bật DB / Local
                 </span>
               )}
             </div>

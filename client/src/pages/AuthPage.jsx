@@ -103,7 +103,7 @@ export default function AuthPage() {
 
         {backendInfo?.initialized && !backendInfo?.liveDb && (
           <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[11px] text-amber-900">
-            <strong>Lưu ý đồng bộ dữ liệu:</strong> Hiện Worker chưa được gắn Cloudflare D1 Database (<code className="font-mono font-bold">DB</code>), nên tài khoản đăng ký tạm lưu trên trình duyệt này. Để học sinh đăng ký từ mọi nơi và Giáo viên nhận được ngay, hãy gắn D1 Database tên <code className="font-mono font-bold">DB</code> trong Cloudflare Dashboard.
+            <strong>Lưu ý đồng bộ dữ liệu:</strong> Hiện Worker chưa gắn Secret <code className="font-mono font-bold">GITHUB_TOKEN</code> (để lưu DB lên GitHub <code className="font-mono">votamlong/officeedu-db</code>) hoặc Cloudflare D1 (<code className="font-mono font-bold">DB</code>), nên tài khoản đăng ký tạm lưu trên trình duyệt này.
           </div>
         )}
 

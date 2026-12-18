@@ -10,6 +10,7 @@ import {
   parseExcelXlsx,
   parsePowerPointPptx,
 } from '../shared/officeParsers.js';
+import { handleGithubDbApi } from './githubRouter.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -458,14 +459,17 @@ export default {
     // Serve API routes
     if (url.pathname.startsWith('/api/')) {
       const db = env.DB;
+      const hasGithubDb = Boolean(env.GITHUB_TOKEN);
+      const dbMode = db ? 'cloudflare-d1' : hasGithubDb ? 'github-db' : 'static-fallback';
 
       if (url.pathname === '/api/health') {
         return jsonResponse(
           {
             ok: true,
             service: 'OfficeEdu VN Cloudflare Worker',
-            liveDb: Boolean(db),
-            mode: db ? 'cloudflare-d1' : 'static-fallback',
+            liveDb: Boolean(db || hasGithubDb),
+            mode: dbMode,
+            repo: hasGithubDb ? env.GITHUB_DB_REPO || 'votamlong/officeedu-db' : null,
             timestamp: new Date().toISOString(),
           },
           200,
@@ -473,10 +477,31 @@ export default {
         );
       }
 
+      if (!db && hasGithubDb) {
+        try {
+          const secret = env.JWT_SECRET || 'officeedu-vn-cloudflare-github-secret-2026';
+          const authUser = await getAuthUser(request, env);
+          return await handleGithubDbApi({
+            request,
+            env,
+            url,
+            authUser,
+            secret,
+            hashPassword,
+            verifyPassword,
+            signJwt,
+            jsonResponse,
+            corsHeaders,
+          });
+        } catch (err) {
+          return jsonResponse({ error: err.message || 'Lỗi GitHub DB.' }, 500, request);
+        }
+      }
+
       if (!db) {
         return jsonResponse(
           {
-            error: 'Chưa gắn Cloudflare D1 Database (biến DB) cho Worker.',
+            error: 'Chưa gắn Database (Cloudflare D1 DB hoặc Secret GITHUB_TOKEN) cho Worker.',
             needsD1Binding: true,
           },
           503,

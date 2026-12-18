@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import worker from '../../worker/index.js';
+
+// Mock GitHub Contents API in memory to verify full GitHub DB lifecycle
+const files = new Map();
+let shaCounter = 1;
+
+const origFetch = globalThis.fetch;
+globalThis.fetch = async (url, opts = {}) => {
+  const u = String(url);
+  if (u.startsWith('https://api.github.com/repos/votamlong/officeedu-db/contents/')) {
+    const method = (opts.method || 'GET').toUpperCase();
+    const key = u.split('?')[0];
+    if (method === 'GET') {
+      const entry = files.get(key);
+      if (!entry) return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+      return new Response(JSON.stringify({ content: entry.content, sha: entry.sha }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (method === 'PUT') {
+      const body = JSON.parse(opts.body);
+      const existing = files.get(key);
+      if (existing && body.sha !== existing.sha) {
+        return new Response(JSON.stringify({ message: 'SHA mismatch' }), { status: 409 });
+      }
+      const nextSha = `sha-${shaCounter++}`;
+      files.set(key, { content: body.content, sha: nextSha });
+      return new Response(JSON.stringify({ content: { sha: nextSha } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+  }
+  return origFetch(url, opts);
+};
+
+async function run() {
+  const env = {
+    GITHUB_TOKEN: 'ghp_test_token',
+    GITHUB_DB_REPO: 'votamlong/officeedu-db',
+    JWT_SECRET: 'test-gh-secret',
+  };
+
+  // 1. Health reports github-db liveDb=true
+  const h = await (await worker.fetch(new Request('https://officeedu-vn.votamlong.workers.dev/api/health'), env)).json();
+  assert.equal(h.liveDb, true);
+  assert.equal(h.mode, 'github-db');
+
+  // 2. Student registers from another PC -> auto-initializes data/officeedu-db.json and saves student
+  const regRes = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Lê Bảo Châu',
+        grade: 6,
+        className: '6A4',
+        username: 'chau6a4',
+        password: 'password123',
+      }),
+    }),
+    env
+  );
+  assert.equal(regRes.status, 201);
+  const reg = await regRes.json();
+  assert.equal(reg.user.fullName, 'Lê Bảo Châu');
+
+  // 3. Student completes ex-word-1 at 10/10
+  const exList = await (await worker.fetch(new Request('https://officeedu-vn.votamlong.workers.dev/api/exercises'), env)).json();
+  const exWord1 = exList.exercises.find((e) => e.id === 'ex-word-1');
+  const gradeRes = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/grade/ex-word-1', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reg.token}` },
+      body: JSON.stringify({ state: exWord1.solutionState }),
+    }),
+    env
+  );
+  assert.equal((await gradeRes.json()).report.totalScore, 10);
+
+  // 4. Teacher logs in from anywhere -> sees Lê Bảo Châu with Word = 10
+  const tea = await (
+    await worker.fetch(
+      new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'giaovien', password: '123456' }),
+      }),
+      env
+    )
+  ).json();
+
+  const roster = await (
+    await worker.fetch(
+      new Request('https://officeedu-vn.votamlong.workers.dev/api/teacher/students', {
+        headers: { Authorization: `Bearer ${tea.token}` },
+      }),
+      env
+    )
+  ).json();
+
+  const found = roster.students.find((s) => s.username === 'chau6a4');
+  assert.ok(found, 'Giáo viên phải nhận được tài khoản học sinh lưu trên GitHub DB');
+  assert.equal(found.wordScore, 10, 'Giáo viên phải thấy điểm Word 10/10');
+  console.log('GitHub Repo JSON Live DB test PASSED:', found);
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
