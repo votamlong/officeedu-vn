@@ -72,8 +72,8 @@ export function createGithubDbClient(env, hashPasswordFn, fetchImpl = fetch) {
   const apiUrl = `https://api.github.com/repos/${repoFull}/contents/${filePath}`;
 
   async function readDb() {
-    const res = await fetchImpl(`${apiUrl}?ref=${encodeURIComponent(branch)}`, {
-      headers: ghHeaders(token),
+    const res = await fetchImpl(`${apiUrl}?ref=${encodeURIComponent(branch)}&_t=${Date.now()}`, {
+      headers: { ...ghHeaders(token), 'Cache-Control': 'no-cache' },
     });
     if (res.status === 404) {
       const init = await createInitialDb(hashPasswordFn);

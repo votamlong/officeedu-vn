@@ -37,10 +37,10 @@ globalThis.fetch = async (url, opts = {}) => {
 };
 
 async function run() {
+  // Omit JWT_SECRET intentionally to match production Cloudflare Worker defaults
   const env = {
     GITHUB_TOKEN: 'ghp_test_token',
     GITHUB_DB_REPO: 'votamlong/officeedu-db',
-    JWT_SECRET: 'test-gh-secret',
   };
 
   // 1. Health reports github-db liveDb=true

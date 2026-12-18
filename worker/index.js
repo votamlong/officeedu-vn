@@ -120,10 +120,16 @@ async function verifyJwt(token, secret) {
   return payload;
 }
 
+const DEFAULT_JWT_SECRET = 'officeedu-vn-cloudflare-secret-2026';
+
+function getJwtSecret(env) {
+  return env.JWT_SECRET || DEFAULT_JWT_SECRET;
+}
+
 async function getAuthUser(request, env) {
   const auth = request.headers.get('Authorization') || '';
   if (!auth.startsWith('Bearer ')) return null;
-  const secret = env.JWT_SECRET || 'officeedu-vn-cloudflare-d1-secret-2026';
+  const secret = getJwtSecret(env);
   try {
     return await verifyJwt(auth.slice(7), secret);
   } catch {
@@ -479,7 +485,7 @@ export default {
 
       if (!db && hasGithubDb) {
         try {
-          const secret = env.JWT_SECRET || 'officeedu-vn-cloudflare-github-secret-2026';
+          const secret = getJwtSecret(env);
           const authUser = await getAuthUser(request, env);
           return await handleGithubDbApi({
             request,
@@ -511,7 +517,7 @@ export default {
 
       try {
         await ensureD1Ready(db);
-        const secret = env.JWT_SECRET || 'officeedu-vn-cloudflare-d1-secret-2026';
+        const secret = getJwtSecret(env);
         const authUser = await getAuthUser(request, env);
 
         // AUTH: REGISTER
