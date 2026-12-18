@@ -25,7 +25,7 @@ function base64ToUint8(b64) {
   return bytes;
 }
 
-export function detectStaticMode() {
+export function detectStaticHost() {
   if (typeof window === 'undefined') return false;
   if (import.meta.env.VITE_STATIC_MODE === 'true') return true;
   if (import.meta.env.VITE_CF_PAGES === '1' || import.meta.env.VITE_WORKERS_CI === '1') return true;
@@ -40,8 +40,80 @@ export function detectStaticMode() {
   return false;
 }
 
-export const IS_STATIC_MODE = detectStaticMode();
+export const IS_STATIC_MODE = detectStaticHost();
 const TOKEN_KEY = 'officeedu_token';
+const CLOUD_WORKER_URL = 'https://officeedu-vn.votamlong.workers.dev';
+
+let backendState = {
+  initialized: !IS_STATIC_MODE,
+  liveDb: !IS_STATIC_MODE,
+  mode: IS_STATIC_MODE ? 'checking' : 'local-sqlite',
+  apiBase: '',
+};
+let initPromise = null;
+
+export async function initBackendMode() {
+  if (!IS_STATIC_MODE) {
+    backendState = { initialized: true, liveDb: true, mode: 'local-sqlite', apiBase: '' };
+    return backendState;
+  }
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    const host = typeof window !== 'undefined' ? window.location.hostname || '' : '';
+    const candidates = host.endsWith('.github.io')
+      ? [CLOUD_WORKER_URL]
+      : [''];
+
+    for (const base of candidates) {
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 3000);
+        const res = await fetch(`${base}/api/health`, { signal: ctrl.signal });
+        clearTimeout(t);
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.liveDb) {
+            backendState = {
+              initialized: true,
+              liveDb: true,
+              mode: data.mode || 'cloudflare-d1',
+              apiBase: base,
+            };
+            return backendState;
+          }
+          backendState = {
+            initialized: true,
+            liveDb: false,
+            mode: 'static-fallback',
+            apiBase: base,
+          };
+          return backendState;
+        }
+      } catch {
+        // fallback to staticStore
+      }
+    }
+
+    backendState = {
+      initialized: true,
+      liveDb: false,
+      mode: host.endsWith('.github.io') ? 'github-pages-static' : 'static-fallback',
+      apiBase: '',
+    };
+    return backendState;
+  })();
+
+  return initPromise;
+}
+
+export function getBackendState() {
+  return backendState;
+}
+
+function useStaticFallback() {
+  return !backendState.liveDb;
+}
 
 export function getStoredToken() {
   return localStorage.getItem(TOKEN_KEY) || '';
@@ -59,7 +131,8 @@ async function apiFetch(path, options = {}) {
   if (!(options.body instanceof FormData) && options.body && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
-  const res = await fetch(path, { ...options, headers });
+  const url = `${backendState.apiBase}${path}`;
+  const res = await fetch(url, { ...options, headers });
   const contentType = res.headers.get('content-type') || '';
   if (!res.ok) {
     if (contentType.includes('application/json')) {
@@ -78,7 +151,8 @@ const LOCAL_AGENT_BASES = ['http://127.0.0.1:3001', 'http://localhost:3001'];
 let detectedAgentBase = '';
 
 async function fetchLocalAgent(path, options = {}) {
-  const bases = IS_STATIC_MODE
+  const isRemoteHost = typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname);
+  const bases = isRemoteHost
     ? (detectedAgentBase ? [detectedAgentBase] : LOCAL_AGENT_BASES)
     : [''];
 
@@ -86,7 +160,7 @@ async function fetchLocalAgent(path, options = {}) {
   for (const base of bases) {
     try {
       const headers = { ...(options.headers || {}) };
-      if (!IS_STATIC_MODE) {
+      if (!isRemoteHost) {
         const token = getStoredToken();
         if (token) headers.Authorization = `Bearer ${token}`;
       }
@@ -102,7 +176,7 @@ async function fetchLocalAgent(path, options = {}) {
         }
         throw new Error(`Lỗi máy chủ (${res.status})`);
       }
-      if (IS_STATIC_MODE && base) detectedAgentBase = base;
+      if (isRemoteHost && base) detectedAgentBase = base;
       return contentType.includes('application/json') ? res.json() : res;
     } catch (err) {
       lastErr = err;
@@ -112,60 +186,75 @@ async function fetchLocalAgent(path, options = {}) {
 }
 
 export const api = {
-  isStaticMode: IS_STATIC_MODE,
+  get isStaticMode() {
+    return useStaticFallback();
+  },
+
+  initBackendMode,
+  getBackendState,
 
   async login(creds) {
-    if (IS_STATIC_MODE) return staticStore.login(creds);
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.login(creds);
     return apiFetch('/api/auth/login', { method: 'POST', body: JSON.stringify(creds) });
   },
 
   async register(data) {
-    if (IS_STATIC_MODE) return staticStore.register(data);
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.register(data);
     return apiFetch('/api/auth/register', { method: 'POST', body: JSON.stringify(data) });
   },
 
   async getMe() {
-    if (IS_STATIC_MODE) return staticStore.getMe(getStoredToken());
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.getMe(getStoredToken());
     return apiFetch('/api/auth/me');
   },
 
   async getLessons() {
-    if (IS_STATIC_MODE) return staticStore.getLessons(getStoredToken());
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.getLessons(getStoredToken());
     return apiFetch('/api/lessons');
   },
 
   async completeLesson(lessonId, payload) {
-    if (IS_STATIC_MODE) return staticStore.completeLesson(getStoredToken(), lessonId, payload);
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.completeLesson(getStoredToken(), lessonId, payload);
     return apiFetch(`/api/lessons/${lessonId}/complete`, { method: 'POST', body: JSON.stringify(payload) });
   },
 
   async getExercises() {
-    if (IS_STATIC_MODE) return staticStore.getExercises(getStoredToken());
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.getExercises(getStoredToken());
     return apiFetch('/api/exercises');
   },
 
   async createExercise(payload) {
-    if (IS_STATIC_MODE) return staticStore.createExercise(getStoredToken(), payload);
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.createExercise(getStoredToken(), payload);
     return apiFetch('/api/exercises', { method: 'POST', body: JSON.stringify(payload) });
   },
 
   async updateExercise(id, payload) {
-    if (IS_STATIC_MODE) return staticStore.updateExercise(getStoredToken(), id, payload);
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.updateExercise(getStoredToken(), id, payload);
     return apiFetch(`/api/exercises/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
   },
 
   async deleteExercise(id) {
-    if (IS_STATIC_MODE) return staticStore.deleteExercise(getStoredToken(), id);
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.deleteExercise(getStoredToken(), id);
     return apiFetch(`/api/exercises/${id}`, { method: 'DELETE' });
   },
 
   async downloadStarterFile(exerciseId, type = 'starter') {
-    if (IS_STATIC_MODE) {
+    await initBackendMode();
+    if (useStaticFallback()) {
       const { blob, filename } = await staticStore.downloadStarterFile(exerciseId, type);
       triggerBlobDownload(blob, filename);
       return;
     }
-    const res = await fetch(`/api/exercises/${exerciseId}/starter-file?type=${type}`);
+    const res = await fetch(`${backendState.apiBase}/api/exercises/${exerciseId}/starter-file?type=${type}`);
     if (!res.ok) throw new Error('Không tải được file mẫu.');
     const blob = await res.blob();
     const disp = res.headers.get('content-disposition') || '';
@@ -174,29 +263,44 @@ export const api = {
   },
 
   async gradeStudio(exerciseId, payload) {
-    if (IS_STATIC_MODE) return staticStore.gradeStudio(getStoredToken(), exerciseId, payload);
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.gradeStudio(getStoredToken(), exerciseId, payload);
     return apiFetch(`/api/grade/${exerciseId}`, { method: 'POST', body: JSON.stringify(payload) });
   },
 
   async gradeUpload(exerciseId, file) {
-    if (IS_STATIC_MODE) return staticStore.gradeUpload(getStoredToken(), exerciseId, file);
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.gradeUpload(getStoredToken(), exerciseId, file);
     const fd = new FormData();
     fd.append('file', file);
     return apiFetch(`/api/grade/${exerciseId}/upload`, { method: 'POST', body: fd });
   },
 
   async getMySubmissions() {
-    if (IS_STATIC_MODE) return staticStore.getMySubmissions(getStoredToken());
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.getMySubmissions(getStoredToken());
     return apiFetch('/api/submissions/my');
   },
 
   async getMaterials() {
-    if (IS_STATIC_MODE) return staticStore.getMaterials();
-    return apiFetch('/api/materials');
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.getMaterials();
+    const data = await apiFetch('/api/materials');
+    if (backendState.apiBase && Array.isArray(data?.folders)) {
+      data.folders = data.folders.map((folder) => ({
+        ...folder,
+        files: (folder.files || []).map((f) => ({
+          ...f,
+          url: f.url?.startsWith('/') ? `${backendState.apiBase}${f.url}` : f.url,
+        })),
+      }));
+    }
+    return data;
   },
 
   async uploadMaterial(folderId, file) {
-    if (IS_STATIC_MODE) return staticStore.uploadMaterial(getStoredToken(), folderId, file);
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.uploadMaterial(getStoredToken(), folderId, file);
     const fd = new FormData();
     fd.append('folderId', folderId);
     fd.append('file', file);
@@ -204,12 +308,14 @@ export const api = {
   },
 
   async deleteMaterial(folderId, fileName) {
-    if (IS_STATIC_MODE) return staticStore.deleteMaterial(getStoredToken(), folderId, fileName);
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.deleteMaterial(getStoredToken(), folderId, fileName);
     return apiFetch(`/api/materials/${encodeURIComponent(folderId)}/${encodeURIComponent(fileName)}`, { method: 'DELETE' });
   },
 
   async getTeacherStudents(filters = {}) {
-    if (IS_STATIC_MODE) return staticStore.getTeacherStudents(getStoredToken(), filters);
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.getTeacherStudents(getStoredToken(), filters);
     const qs = new URLSearchParams();
     if (filters.grade) qs.set('grade', filters.grade);
     if (filters.className) qs.set('className', filters.className);
@@ -217,7 +323,8 @@ export const api = {
   },
 
   async exportTeacherCsv(filters = {}) {
-    if (IS_STATIC_MODE) {
+    await initBackendMode();
+    if (useStaticFallback()) {
       const blob = await staticStore.exportTeacherCsv(getStoredToken(), filters);
       triggerBlobDownload(blob, 'Bang-diem-OfficeEdu-VN.csv');
       return;
@@ -239,11 +346,12 @@ export const api = {
   },
 
   async launchDesktopOffice(exerciseId, { reset = false, launchHud = true, exercise = null } = {}) {
+    const isRemoteHost = typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname);
     try {
       const ex = exercise || EXERCISES.find((e) => e.id === exerciseId);
       let fileBase64 = '';
       let fileName = '';
-      if (ex && IS_STATIC_MODE) {
+      if (ex && isRemoteHost) {
         const ext = ex.app === 'word' ? 'docx' : ex.app === 'excel' ? 'xlsx' : 'pptx';
         fileName = `officeedu-${ex.id}.${ext}`;
         let bytes;
@@ -268,7 +376,7 @@ export const api = {
         }),
       });
     } catch (err) {
-      if (IS_STATIC_MODE) {
+      if (isRemoteHost) {
         throw new Error(
           'Chưa kết nối được OfficeEdu Local Agent trên máy tính (cổng 3001). Hãy tải & chạy OfficeEdu-Local-Agent.zip (hoặc start.bat), rồi bấm Kiểm tra lại.'
         );
@@ -292,12 +400,13 @@ export const api = {
   },
 
   async collectAndGradeDesktopExam(exerciseId, { dryRun = false, exercise = null } = {}) {
+    await initBackendMode();
     const res = await fetchLocalAgent(`/api/desktop-agent/collect/${exerciseId}`, {
       method: 'POST',
       body: JSON.stringify({ dryRun }),
     });
 
-    // Portable Windows PowerShell Agent returns raw file bytes -> parse & grade cleanly in browser
+    // Portable Windows PowerShell Agent returns raw file bytes
     if (res?.portable && res?.fileBase64) {
       const ex = exercise || EXERCISES.find((e) => e.id === exerciseId);
       if (!ex) throw new Error('Không tìm thấy thông tin bài tập.');
@@ -307,10 +416,19 @@ export const api = {
       else if (ex.app === 'excel') parsedState = await parseExcelXlsx(uint8);
       else parsedState = await parsePowerPointPptx(uint8);
 
+      // If Live Cloud DB (D1) is active, submit parsed state straight to D1 API so teacher receives live score!
+      if (!useStaticFallback()) {
+        const cloudRes = await apiFetch(`/api/grade/${exerciseId}`, {
+          method: 'POST',
+          body: JSON.stringify({ state: parsedState, dryRun, mode: 'icdl-desktop', fileName: res.fileName || '' }),
+        });
+        return { ...cloudRes, parsedState, fileName: res.fileName };
+      }
+
       const report = gradeSubmission(ex.app, parsedState, ex.rubric);
       let xpEarned = 0;
       let user = null;
-      if (!dryRun && IS_STATIC_MODE) {
+      if (!dryRun) {
         const recorded = staticStore.recordExternalGrade(
           getStoredToken(),
           exerciseId,
@@ -324,7 +442,16 @@ export const api = {
       return { report, parsedState, fileName: res.fileName, xpEarned, user };
     }
 
-    if (IS_STATIC_MODE && !dryRun && res?.report) {
+    // If local Node agent returned parsedState/report while user is logged into Cloudflare D1, sync to D1 too
+    if (!useStaticFallback() && IS_STATIC_MODE && res?.parsedState) {
+      const cloudRes = await apiFetch(`/api/grade/${exerciseId}`, {
+        method: 'POST',
+        body: JSON.stringify({ state: res.parsedState, dryRun, mode: 'icdl-desktop', fileName: res.fileName || '' }),
+      });
+      return { ...cloudRes, parsedState: res.parsedState, fileName: res.fileName };
+    }
+
+    if (useStaticFallback() && !dryRun && res?.report) {
       const recorded = staticStore.recordExternalGrade(
         getStoredToken(),
         exerciseId,

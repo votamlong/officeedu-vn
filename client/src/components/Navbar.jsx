@@ -19,7 +19,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
 
 export default function Navbar() {
-  const { user, logout } = useAuth();
+  const { user, logout, backendInfo } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -46,9 +46,13 @@ export default function Navbar() {
           <div>
             <div className="flex items-center gap-1.5">
               <span className="font-display text-lg font-bold tracking-tight text-slate-900">OfficeEdu VN</span>
-              {api.isStaticMode && (
+              {backendInfo?.liveDb ? (
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-[#16A34A]">
+                  {backendInfo.mode === 'cloudflare-d1' ? 'Cloud Live DB' : 'Live DB'}
+                </span>
+              ) : (
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                  Static Mode
+                  Cần gắn D1 / Local
                 </span>
               )}
             </div>

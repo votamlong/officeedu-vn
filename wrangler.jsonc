@@ -1,9 +1,13 @@
 {
   "name": "officeedu-vn",
+  "main": "worker/index.js",
   "compatibility_date": "2026-01-01",
+  "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "./client/dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
   },
   "build": {
     "command": "node scripts/build-static.mjs"

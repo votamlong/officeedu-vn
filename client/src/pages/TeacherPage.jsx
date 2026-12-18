@@ -13,7 +13,7 @@ import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function TeacherPage() {
-  const { user } = useAuth();
+  const { user, backendInfo } = useAuth();
   const [tab, setTab] = useState('students');
   const [students, setStudents] = useState([]);
   const [exercises, setExercises] = useState([]);
@@ -151,6 +151,37 @@ export default function TeacherPage() {
           })}
         </div>
       </div>
+
+      {backendInfo?.initialized && (
+        backendInfo.liveDb ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+            <div>
+              <strong>✓ Đang bật Dữ liệu Sống ({backendInfo.mode === 'cloudflare-d1' ? 'Cloudflare D1 Cloud' : 'SQLite Máy chủ'}):</strong>{' '}
+              Mọi học sinh đăng ký tài khoản và nộp bài từ bất kỳ thiết bị nào đều đồng bộ trực tiếp về bảng điểm Giáo viên.
+            </div>
+            <button
+              onClick={loadStudents}
+              className="rounded-xl bg-[#16A34A] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
+            >
+              Làm mới danh sách ngay
+            </button>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+            <div className="font-bold text-sm">
+              ⚠ Chế độ Dữ liệu Tạm trên trình duyệt — Cần bật Cloudflare D1 để nhận tài khoản học sinh từ mọi nơi!
+            </div>
+            <p className="mt-1">
+              Hiện tại Worker <code className="font-mono font-bold">officeedu-vn</code> chưa có binding <code className="font-mono font-bold">DB</code>. Chỉ mất 30 giây trong <strong>dash.cloudflare.com</strong> (miễn phí):
+            </p>
+            <ol className="mt-1.5 list-decimal space-y-0.5 pl-5">
+              <li>Vào <strong>Storage &amp; Databases → D1 SQL Database → Create</strong> (tạo database tên <code className="font-mono font-bold">officeedu-db</code>).</li>
+              <li>Vào <strong>Workers &amp; Pages → officeedu-vn → Settings → Bindings → Add → D1 database</strong>.</li>
+              <li>Đặt <strong>Variable name</strong> là <code className="rounded bg-white px-1 font-mono font-bold">DB</code>, chọn <code className="font-mono">officeedu-db</code> rồi bấm <strong>Deploy / Save</strong>.</li>
+            </ol>
+          </div>
+        )
+      )}
 
       {notice && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-[#16A34A]">

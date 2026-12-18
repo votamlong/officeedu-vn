@@ -4,7 +4,7 @@ import { GraduationCap, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function AuthPage() {
-  const { login, register } = useAuth();
+  const { login, register, backendInfo } = useAuth();
   const navigate = useNavigate();
   const [tab, setTab] = useState('login');
   const [error, setError] = useState('');
@@ -100,6 +100,12 @@ export default function AuthPage() {
             Đăng ký Học sinh
           </button>
         </div>
+
+        {backendInfo?.initialized && !backendInfo?.liveDb && (
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[11px] text-amber-900">
+            <strong>Lưu ý đồng bộ dữ liệu:</strong> Hiện Worker chưa được gắn Cloudflare D1 Database (<code className="font-mono font-bold">DB</code>), nên tài khoản đăng ký tạm lưu trên trình duyệt này. Để học sinh đăng ký từ mọi nơi và Giáo viên nhận được ngay, hãy gắn D1 Database tên <code className="font-mono font-bold">DB</code> trong Cloudflare Dashboard.
+          </div>
+        )}
 
         {error && (
           <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-[#DC2626]">
