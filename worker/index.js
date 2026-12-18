@@ -1030,6 +1030,116 @@ export default {
           );
         }
 
+        // TEACHER: MULTI-TEACHER ACCOUNT MANAGEMENT
+        if (url.pathname === '/api/teacher/teachers' && request.method === 'GET') {
+          if (!authUser || authUser.role !== 'teacher') {
+            return jsonResponse({ error: 'Chỉ giáo viên mới xem được danh sách giáo viên.' }, 403, request);
+          }
+          const resRows = await db
+            .prepare("SELECT id, username, full_name, class_name, created_at FROM users WHERE role = 'teacher' ORDER BY id ASC")
+            .all();
+          const teachers = (resRows.results || []).map((r) => ({
+            id: r.id,
+            username: r.username,
+            fullName: r.full_name,
+            className: r.class_name || 'Tổ Tin học',
+            role: 'teacher',
+            createdAt: r.created_at,
+          }));
+          return jsonResponse({ teachers }, 200, request);
+        }
+
+        if (url.pathname === '/api/teacher/teachers' && request.method === 'POST') {
+          if (!authUser || authUser.role !== 'teacher') {
+            return jsonResponse({ error: 'Chỉ giáo viên mới có quyền thêm tài khoản giáo viên.' }, 403, request);
+          }
+          const { username, password, fullName, department } = await request.json();
+          const cleanUser = String(username || '').trim().toLowerCase();
+          const cleanName = String(fullName || '').trim();
+          const cleanDept = String(department || 'Tổ Tin học THCS').trim();
+          if (!cleanUser || cleanUser.length < 3 || !/^[a-z0-9_.-]+$/.test(cleanUser)) {
+            return jsonResponse({ error: 'Tên đăng nhập giáo viên tối thiểu 3 ký tự (chữ không dấu, số, _ . -).' }, 400, request);
+          }
+          if (!cleanName || cleanName.length < 2) {
+            return jsonResponse({ error: 'Vui lòng nhập đầy đủ Họ và tên giáo viên.' }, 400, request);
+          }
+          if (!password || String(password).length < 4) {
+            return jsonResponse({ error: 'Mật khẩu khởi tạo phải có ít nhất 4 ký tự.' }, 400, request);
+          }
+          const exists = await db.prepare('SELECT id FROM users WHERE username = ?').bind(cleanUser).first();
+          if (exists) {
+            return jsonResponse({ error: 'Tên đăng nhập này đã tồn tại.' }, 409, request);
+          }
+          const hash = await hashPassword(password);
+          const ins = await db
+            .prepare("INSERT INTO users (username, password_hash, full_name, role, grade, class_name, xp) VALUES (?, ?, ?, 'teacher', NULL, ?, 0)")
+            .bind(cleanUser, hash, cleanName, cleanDept)
+            .run();
+          const createdId = ins.meta?.last_row_id || (await db.prepare('SELECT id FROM users WHERE username = ?').bind(cleanUser).first()).id;
+          const created = await db
+            .prepare('SELECT id, username, full_name, class_name, created_at FROM users WHERE id = ?')
+            .bind(createdId)
+            .first();
+          return jsonResponse(
+            {
+              message: `Đã tạo tài khoản giáo viên ${created.full_name} (@${created.username}).`,
+              teacher: {
+                id: created.id,
+                username: created.username,
+                fullName: created.full_name,
+                className: created.class_name,
+                role: 'teacher',
+                createdAt: created.created_at,
+              },
+            },
+            201,
+            request
+          );
+        }
+
+        const resetTeacherPwMatch = url.pathname.match(/^\/api\/teacher\/teachers\/([^/]+)\/reset-password$/);
+        if (resetTeacherPwMatch && request.method === 'POST') {
+          if (!authUser || authUser.role !== 'teacher') {
+            return jsonResponse({ error: 'Chỉ giáo viên mới có quyền đặt lại mật khẩu.' }, 403, request);
+          }
+          const teacherId = Number(resetTeacherPwMatch[1]);
+          const { newPassword } = await request.json();
+          if (!newPassword || String(newPassword).length < 4) {
+            return jsonResponse({ error: 'Mật khẩu mới phải có ít nhất 4 ký tự.' }, 400, request);
+          }
+          const target = await db.prepare('SELECT id, full_name, username, role FROM users WHERE id = ?').bind(teacherId).first();
+          if (!target || target.role !== 'teacher') {
+            return jsonResponse({ error: 'Không tìm thấy tài khoản giáo viên.' }, 404, request);
+          }
+          const nextHash = await hashPassword(newPassword);
+          await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(nextHash, teacherId).run();
+          return jsonResponse(
+            { message: `Đã đặt lại mật khẩu cho giáo viên ${target.full_name} (${target.username}).` },
+            200,
+            request
+          );
+        }
+
+        const delTeacherMatch = url.pathname.match(/^\/api\/teacher\/teachers\/([^/]+)$/);
+        if (delTeacherMatch && request.method === 'DELETE') {
+          if (!authUser || authUser.role !== 'teacher') {
+            return jsonResponse({ error: 'Chỉ giáo viên mới có quyền xóa tài khoản giáo viên.' }, 403, request);
+          }
+          const teacherId = Number(delTeacherMatch[1]);
+          if (teacherId === authUser.id) {
+            return jsonResponse({ error: 'Không thể tự xóa tài khoản đang đăng nhập.' }, 400, request);
+          }
+          const target = await db.prepare('SELECT id, username, role FROM users WHERE id = ?').bind(teacherId).first();
+          if (!target || target.role !== 'teacher') {
+            return jsonResponse({ error: 'Không tìm thấy tài khoản giáo viên.' }, 404, request);
+          }
+          if (target.username === 'giaovien') {
+            return jsonResponse({ error: 'Không thể xóa tài khoản giáo viên quản trị gốc (giaovien).' }, 400, request);
+          }
+          await db.prepare('DELETE FROM users WHERE id = ?').bind(teacherId).run();
+          return jsonResponse({ ok: true, message: `Đã xóa tài khoản giáo viên @${target.username}.` }, 200, request);
+        }
+
         if (url.pathname === '/api/teacher/export-csv' && request.method === 'GET') {
           if (!authUser || authUser.role !== 'teacher') {
             return jsonResponse({ error: 'Chỉ giáo viên mới được xuất bảng điểm.' }, 403, request);

@@ -547,6 +547,98 @@ export const staticStore = {
     return { message: `Đã đặt lại mật khẩu cho học sinh ${student.fullName} (${student.username}).` };
   },
 
+  async getTeacherAccounts(token) {
+    const db = loadDb();
+    const userId = getCurrentUserIdFromToken(token);
+    const teacher = db.users.find((u) => u.id === userId);
+    if (!teacher || teacher.role !== 'teacher') {
+      throw new Error('Chỉ giáo viên mới xem được danh sách giáo viên.');
+    }
+    const teachers = db.users
+      .filter((u) => u.role === 'teacher')
+      .map((t) => ({
+        id: t.id,
+        username: t.username,
+        fullName: t.fullName,
+        className: t.className || 'Tổ Tin học',
+        role: 'teacher',
+        createdAt: t.createdAt || null,
+      }));
+    return { teachers };
+  },
+
+  async createTeacherAccount(token, { username, password, fullName, department }) {
+    const db = loadDb();
+    const userId = getCurrentUserIdFromToken(token);
+    const teacher = db.users.find((u) => u.id === userId);
+    if (!teacher || teacher.role !== 'teacher') {
+      throw new Error('Chỉ giáo viên mới có quyền thêm tài khoản giáo viên.');
+    }
+    const cleanUser = String(username || '').trim().toLowerCase();
+    const cleanName = String(fullName || '').trim();
+    const cleanDept = String(department || 'Tổ Tin học THCS').trim();
+    if (!cleanUser || cleanUser.length < 3 || !/^[a-z0-9_.-]+$/.test(cleanUser)) {
+      throw new Error('Tên đăng nhập giáo viên tối thiểu 3 ký tự (chữ không dấu, số, _ . -).');
+    }
+    if (!cleanName || cleanName.length < 2) throw new Error('Vui lòng nhập đầy đủ Họ và tên giáo viên.');
+    if (!password || String(password).length < 4) throw new Error('Mật khẩu khởi tạo phải có ít nhất 4 ký tự.');
+    if (db.users.some((u) => u.username === cleanUser)) throw new Error('Tên đăng nhập này đã tồn tại.');
+
+    const id = Math.max(0, ...db.users.map((u) => u.id)) + 1;
+    const newTeacher = {
+      id,
+      username: cleanUser,
+      password: String(password),
+      fullName: cleanName,
+      role: 'teacher',
+      grade: null,
+      className: cleanDept,
+      xp: 0,
+      createdAt: new Date().toISOString(),
+    };
+    db.users.push(newTeacher);
+    saveDb(db);
+    return {
+      message: `Đã tạo tài khoản giáo viên ${newTeacher.fullName} (@${newTeacher.username}).`,
+      teacher: {
+        id: newTeacher.id,
+        username: newTeacher.username,
+        fullName: newTeacher.fullName,
+        className: newTeacher.className,
+        role: 'teacher',
+        createdAt: newTeacher.createdAt,
+      },
+    };
+  },
+
+  async resetTeacherAccountPassword(token, teacherId, newPassword) {
+    const db = loadDb();
+    const userId = getCurrentUserIdFromToken(token);
+    const teacher = db.users.find((u) => u.id === userId);
+    if (!teacher || teacher.role !== 'teacher') throw new Error('Chỉ giáo viên mới có quyền đặt lại mật khẩu.');
+    if (!newPassword || String(newPassword).length < 4) throw new Error('Mật khẩu mới phải có ít nhất 4 ký tự.');
+    const target = db.users.find((u) => u.id === Number(teacherId) && u.role === 'teacher');
+    if (!target) throw new Error('Không tìm thấy tài khoản giáo viên.');
+    target.password = String(newPassword);
+    saveDb(db);
+    return { message: `Đã đặt lại mật khẩu cho giáo viên ${target.fullName} (${target.username}).` };
+  },
+
+  async deleteTeacherAccount(token, teacherId) {
+    const db = loadDb();
+    const userId = getCurrentUserIdFromToken(token);
+    const teacher = db.users.find((u) => u.id === userId);
+    if (!teacher || teacher.role !== 'teacher') throw new Error('Chỉ giáo viên mới có quyền xóa tài khoản giáo viên.');
+    const id = Number(teacherId);
+    if (id === userId) throw new Error('Không thể tự xóa tài khoản đang đăng nhập.');
+    const target = db.users.find((u) => u.id === id && u.role === 'teacher');
+    if (!target) throw new Error('Không tìm thấy tài khoản giáo viên.');
+    if (target.username === 'giaovien') throw new Error('Không thể xóa tài khoản giáo viên quản trị gốc (giaovien).');
+    db.users = db.users.filter((u) => u.id !== id);
+    saveDb(db);
+    return { ok: true, message: `Đã xóa tài khoản giáo viên @${target.username}.` };
+  },
+
   async exportTeacherCsv(token, filters = {}) {
     const { students } = await this.getTeacherStudents(token, filters);
     const headers = ['STT', 'Họ và tên', 'Tên đăng nhập', 'Khối', 'Lớp', 'XP', 'Số bài lý thuyết', 'Điểm Word', 'Điểm Excel', 'Điểm PowerPoint', 'Trung bình'];

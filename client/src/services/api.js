@@ -337,6 +337,38 @@ export const api = {
     });
   },
 
+  async getTeacherAccounts() {
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.getTeacherAccounts(getStoredToken());
+    return apiFetch('/api/teacher/teachers');
+  },
+
+  async createTeacherAccount(payload) {
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.createTeacherAccount(getStoredToken(), payload);
+    return apiFetch('/api/teacher/teachers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async resetTeacherAccountPassword(teacherId, newPassword) {
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.resetTeacherAccountPassword(getStoredToken(), teacherId, newPassword);
+    return apiFetch(`/api/teacher/teachers/${encodeURIComponent(teacherId)}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify({ newPassword }),
+    });
+  },
+
+  async deleteTeacherAccount(teacherId) {
+    await initBackendMode();
+    if (useStaticFallback()) return staticStore.deleteTeacherAccount(getStoredToken(), teacherId);
+    return apiFetch(`/api/teacher/teachers/${encodeURIComponent(teacherId)}`, {
+      method: 'DELETE',
+    });
+  },
+
   async exportTeacherCsv(filters = {}) {
     await initBackendMode();
     if (useStaticFallback()) {

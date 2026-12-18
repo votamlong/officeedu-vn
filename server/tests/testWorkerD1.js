@@ -155,6 +155,52 @@ async function run() {
   );
   assert.equal(stuAfterReset.status, 200);
 
+  // 6. Multi-teacher management on D1
+  const createTeaRes = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/teacher/teachers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${teaLogin.token}` },
+      body: JSON.stringify({
+        username: 'gv_thao',
+        password: 'gvThao2026',
+        fullName: 'Cô Phạm Thu Thảo',
+        department: 'Tổ Tin học THCS',
+      }),
+    }),
+    env
+  );
+  assert.equal(createTeaRes.status, 201);
+  const createdTea = await createTeaRes.json();
+
+  const newTeaLogin = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'gv_thao', password: 'gvThao2026' }),
+    }),
+    env
+  );
+  assert.equal(newTeaLogin.status, 200);
+
+  const resetTeaRes = await worker.fetch(
+    new Request(`https://officeedu-vn.votamlong.workers.dev/api/teacher/teachers/${createdTea.teacher.id}/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${teaLogin.token}` },
+      body: JSON.stringify({ newPassword: 'gvThaoReset' }),
+    }),
+    env
+  );
+  assert.equal(resetTeaRes.status, 200);
+
+  const delTeaRes = await worker.fetch(
+    new Request(`https://officeedu-vn.votamlong.workers.dev/api/teacher/teachers/${createdTea.teacher.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${teaLogin.token}` },
+    }),
+    env
+  );
+  assert.equal(delTeaRes.status, 200);
+
   console.log('Cloudflare Worker + D1 multi-user live sync test PASSED:', foundStu);
 }
 

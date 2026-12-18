@@ -6,7 +6,9 @@ import {
   KeyRound,
   Pencil,
   Plus,
+  ShieldCheck,
   Trash2,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import { APP_COLORS, DRIVE_FOLDERS, GRADES, LEVELS } from '@shared/constants.js';
@@ -18,14 +20,22 @@ export default function TeacherPage() {
   const { user, backendInfo } = useAuth();
   const [tab, setTab] = useState('students');
   const [students, setStudents] = useState([]);
+  const [teachers, setTeachers] = useState([]);
   const [exercises, setExercises] = useState([]);
   const [folders, setFolders] = useState([]);
 
   const [gradeFilter, setGradeFilter] = useState('');
   const [classFilter, setClassFilter] = useState('');
   const [notice, setNotice] = useState('');
+  const [teacherError, setTeacherError] = useState('');
   const [pwModalOpen, setPwModalOpen] = useState(false);
-  const [resetTargetStudent, setResetTargetStudent] = useState(null);
+  const [resetTargetAccount, setResetTargetAccount] = useState(null);
+  const [teacherForm, setTeacherForm] = useState({
+    fullName: '',
+    department: 'Tổ Tin học THCS',
+    username: '',
+    password: '',
+  });
 
   // Material upload
   const [uploadFolder, setUploadFolder] = useState(DRIVE_FOLDERS[0].id);
@@ -60,11 +70,21 @@ export default function TeacherPage() {
     setFolders(data.folders || []);
   };
 
+  const loadTeachers = async () => {
+    try {
+      const data = await api.getTeacherAccounts();
+      setTeachers(data.teachers || []);
+    } catch {
+      // ignore on init
+    }
+  };
+
   useEffect(() => {
     if (user?.role === 'teacher') {
       loadStudents();
       loadExercises();
       loadMaterials();
+      loadTeachers();
     }
   }, [user, gradeFilter, classFilter]);
 
@@ -123,6 +143,32 @@ export default function TeacherPage() {
     }
   };
 
+  const handleCreateTeacher = async (e) => {
+    e.preventDefault();
+    setTeacherError('');
+    setNotice('');
+    try {
+      const res = await api.createTeacherAccount(teacherForm);
+      setNotice(res.message || 'Đã tạo tài khoản giáo viên mới thành công!');
+      setTeacherForm({ fullName: '', department: 'Tổ Tin học THCS', username: '', password: '' });
+      await loadTeachers();
+    } catch (err) {
+      setTeacherError(err.message);
+    }
+  };
+
+  const handleDeleteTeacher = async (t) => {
+    setTeacherError('');
+    setNotice('');
+    try {
+      const res = await api.deleteTeacherAccount(t.id);
+      setNotice(res.message || `Đã xóa tài khoản @${t.username}.`);
+      await loadTeachers();
+    } catch (err) {
+      setTeacherError(err.message);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
       {/* Header */}
@@ -137,7 +183,7 @@ export default function TeacherPage() {
           <button
             type="button"
             onClick={() => {
-              setResetTargetStudent(null);
+              setResetTargetAccount(null);
               setPwModalOpen(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-blue-50 hover:text-[#185ABD]"
@@ -149,6 +195,7 @@ export default function TeacherPage() {
             { id: 'students', label: 'Danh sách & Bảng điểm', icon: Users },
             { id: 'exercises', label: 'Quản lý Bài tập', icon: FilePlus2 },
             { id: 'materials', label: 'Tải lên Học liệu', icon: FolderUp },
+            { id: 'teachers', label: 'Quản lý Giáo viên', icon: ShieldCheck },
           ].map((t) => {
             const Icon = t.icon;
             return (
@@ -215,10 +262,10 @@ export default function TeacherPage() {
       {/* TAB 1: STUDENT ROSTER & CSV EXPORT */}
       <ChangePasswordModal
         open={pwModalOpen}
-        targetStudent={resetTargetStudent}
+        targetAccount={resetTargetAccount}
         onClose={() => {
           setPwModalOpen(false);
-          setResetTargetStudent(null);
+          setResetTargetAccount(null);
         }}
         onSuccess={(msg) => setNotice(msg)}
       />
@@ -289,7 +336,7 @@ export default function TeacherPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          setResetTargetStudent(st);
+                          setResetTargetAccount({ ...st, role: 'student' });
                           setPwModalOpen(true);
                         }}
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:border-[#185ABD] hover:bg-blue-50 hover:text-[#185ABD]"
@@ -506,6 +553,143 @@ export default function TeacherPage() {
                   )}
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: MULTI-TEACHER ACCOUNT MANAGEMENT */}
+      {tab === 'teachers' && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <form onSubmit={handleCreateTeacher} className="space-y-3.5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+              <UserPlus className="h-5 w-5 text-[#185ABD]" /> Thêm tài khoản Giáo viên quản trị
+            </h2>
+            <p className="text-xs text-slate-500">
+              Giáo viên mới tạo có toàn quyền xem bảng điểm học sinh, xuất CSV, thêm bài tập, tải học liệu và tự đổi mật khẩu sau khi đăng nhập.
+            </p>
+            <div>
+              <label className="block text-xs font-bold text-slate-700">Họ và tên Giáo viên</label>
+              <input
+                type="text"
+                required
+                value={teacherForm.fullName}
+                onChange={(e) => setTeacherForm({ ...teacherForm, fullName: e.target.value })}
+                placeholder="VD: Thầy Trần Văn Minh"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-[#185ABD]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700">Tổ bộ môn / Đơn vị</label>
+              <input
+                type="text"
+                value={teacherForm.department}
+                onChange={(e) => setTeacherForm({ ...teacherForm, department: e.target.value })}
+                placeholder="Tổ Tin học THCS"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-[#185ABD]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700">Tên đăng nhập (viết liền không dấu)</label>
+              <input
+                type="text"
+                required
+                minLength={3}
+                value={teacherForm.username}
+                onChange={(e) => setTeacherForm({ ...teacherForm, username: e.target.value })}
+                placeholder="VD: gv_minhtran"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 font-mono text-sm outline-none focus:border-[#185ABD]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700">Mật khẩu khởi tạo (tối thiểu 4 ký tự)</label>
+              <input
+                type="password"
+                required
+                minLength={4}
+                value={teacherForm.password}
+                onChange={(e) => setTeacherForm({ ...teacherForm, password: e.target.value })}
+                placeholder="••••••••"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-[#185ABD]"
+              />
+            </div>
+            {teacherError && (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-[#DC2626]">
+                {teacherError}
+              </div>
+            )}
+            <button
+              type="submit"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#185ABD] py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#103E85]"
+            >
+              <UserPlus className="h-4 w-4" />
+              Tạo tài khoản Giáo viên
+            </button>
+          </form>
+
+          <div className="space-y-3 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-bold text-slate-900">
+                Danh sách Giáo viên quản trị ({teachers.length})
+              </h2>
+              <button
+                type="button"
+                onClick={loadTeachers}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              >
+                Làm mới
+              </button>
+            </div>
+            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-100">
+              {teachers.map((t) => {
+                const isSelf = t.id === user.id || t.username === user.username;
+                const isRoot = t.username === 'giaovien';
+                return (
+                  <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900">{t.fullName}</span>
+                        {isSelf && (
+                          <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-[#185ABD]">
+                            Đang đăng nhập
+                          </span>
+                        )}
+                        {isRoot && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                            Quản trị gốc
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        @{t.username} • {t.className}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetTargetAccount({ ...t, role: 'teacher' });
+                          setPwModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:border-[#185ABD] hover:bg-blue-50 hover:text-[#185ABD]"
+                      >
+                        <KeyRound className="h-3 w-3" />
+                        Đặt lại MK
+                      </button>
+                      {!isSelf && !isRoot && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTeacher(t)}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-[#DC2626]"
+                          title="Xóa tài khoản giáo viên"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

@@ -622,6 +622,95 @@ app.post('/api/teacher/students/:id/reset-password', requireAuth, requireTeacher
   });
 });
 
+app.get('/api/teacher/teachers', requireAuth, requireTeacher, (_req, res) => {
+  const db = getDb();
+  const rows = db
+    .prepare("SELECT id, username, full_name, class_name, created_at FROM users WHERE role = 'teacher' ORDER BY id ASC")
+    .all();
+  res.json({
+    teachers: rows.map((r) => ({
+      id: r.id,
+      username: r.username,
+      fullName: r.full_name,
+      className: r.class_name || 'Tổ Tin học',
+      role: 'teacher',
+      createdAt: r.created_at,
+    })),
+  });
+});
+
+app.post('/api/teacher/teachers', requireAuth, requireTeacher, (req, res) => {
+  const { username, password, fullName, department } = req.body || {};
+  const cleanUser = String(username || '').trim().toLowerCase();
+  const cleanName = String(fullName || '').trim();
+  const cleanDept = String(department || 'Tổ Tin học THCS').trim();
+  if (!cleanUser || cleanUser.length < 3 || !/^[a-z0-9_.-]+$/.test(cleanUser)) {
+    return res.status(400).json({ error: 'Tên đăng nhập giáo viên tối thiểu 3 ký tự (chữ không dấu, số, _ . -).' });
+  }
+  if (!cleanName || cleanName.length < 2) {
+    return res.status(400).json({ error: 'Vui lòng nhập đầy đủ Họ và tên giáo viên.' });
+  }
+  if (!password || String(password).length < 4) {
+    return res.status(400).json({ error: 'Mật khẩu khởi tạo phải có ít nhất 4 ký tự.' });
+  }
+  const db = getDb();
+  const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(cleanUser);
+  if (existing) {
+    return res.status(409).json({ error: 'Tên đăng nhập này đã tồn tại.' });
+  }
+  const hash = bcrypt.hashSync(String(password), 10);
+  const info = db
+    .prepare("INSERT INTO users (username, password_hash, full_name, role, grade, class_name, xp) VALUES (?, ?, ?, 'teacher', NULL, ?, 0)")
+    .run(cleanUser, hash, cleanName, cleanDept);
+  const created = db
+    .prepare('SELECT id, username, full_name, class_name, created_at FROM users WHERE id = ?')
+    .get(Number(info.lastInsertRowid));
+  res.status(201).json({
+    message: `Đã tạo tài khoản giáo viên ${created.full_name} (@${created.username}).`,
+    teacher: {
+      id: created.id,
+      username: created.username,
+      fullName: created.full_name,
+      className: created.class_name,
+      role: 'teacher',
+      createdAt: created.created_at,
+    },
+  });
+});
+
+app.post('/api/teacher/teachers/:id/reset-password', requireAuth, requireTeacher, (req, res) => {
+  const teacherId = Number(req.params.id);
+  const { newPassword } = req.body || {};
+  if (!newPassword || String(newPassword).length < 4) {
+    return res.status(400).json({ error: 'Mật khẩu mới phải có ít nhất 4 ký tự.' });
+  }
+  const db = getDb();
+  const target = db.prepare('SELECT id, full_name, username, role FROM users WHERE id = ?').get(teacherId);
+  if (!target || target.role !== 'teacher') {
+    return res.status(404).json({ error: 'Không tìm thấy tài khoản giáo viên.' });
+  }
+  const nextHash = bcrypt.hashSync(String(newPassword), 10);
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(nextHash, teacherId);
+  res.json({ message: `Đã đặt lại mật khẩu cho giáo viên ${target.full_name} (${target.username}).` });
+});
+
+app.delete('/api/teacher/teachers/:id', requireAuth, requireTeacher, (req, res) => {
+  const teacherId = Number(req.params.id);
+  if (teacherId === req.user.id) {
+    return res.status(400).json({ error: 'Không thể tự xóa tài khoản đang đăng nhập.' });
+  }
+  const db = getDb();
+  const target = db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(teacherId);
+  if (!target || target.role !== 'teacher') {
+    return res.status(404).json({ error: 'Không tìm thấy tài khoản giáo viên.' });
+  }
+  if (target.username === 'giaovien') {
+    return res.status(400).json({ error: 'Không thể xóa tài khoản giáo viên quản trị gốc (giaovien).' });
+  }
+  db.prepare('DELETE FROM users WHERE id = ?').run(teacherId);
+  res.json({ ok: true, message: `Đã xóa tài khoản giáo viên @${target.username}.` });
+});
+
 app.get('/api/teacher/export-csv', requireAuth, requireTeacher, (req, res) => {
   const db = getDb();
   const students = getStudentRosterRows(db, req.query.grade, req.query.className);

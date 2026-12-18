@@ -161,6 +161,32 @@ async function run() {
     assert.equal(stuAfterReset.status, 200);
     console.log('  [Password Flow] Đổi mật khẩu (HS + GV) & GV đặt lại mật khẩu HS hoạt động chính xác.');
 
+    // Multi-teacher create, list, login, reset-password, delete
+    const createTea = await fetch(`${baseUrl}/api/teacher/teachers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${teaLogin.token}` },
+      body: JSON.stringify({
+        username: 'gv_huong',
+        password: 'gvHuong2026',
+        fullName: 'Cô Lê Thu Hương',
+        department: 'Tổ Tin học',
+      }),
+    });
+    assert.equal(createTea.status, 201);
+    const createdTeaData = await createTea.json();
+    const teaLogin2 = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'gv_huong', password: 'gvHuong2026' }),
+    });
+    assert.equal(teaLogin2.status, 200);
+    const delTea = await fetch(`${baseUrl}/api/teacher/teachers/${createdTeaData.teacher.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${teaLogin.token}` },
+    });
+    assert.equal(delTea.status, 200);
+    console.log('  [Multi-Teacher] Tạo, đăng nhập và xóa tài khoản giáo viên hoạt động chuẩn.');
+
     // Desktop Agent detection & collect/grade test (without spawning GUI window)
     const agentStatus = await fetch(`${baseUrl}/api/desktop-agent/status`).then((r) => r.json());
     assert.equal(agentStatus.available, true);

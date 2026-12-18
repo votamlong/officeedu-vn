@@ -172,6 +172,54 @@ async function run() {
   );
   assert.equal(stuResetLogin.status, 200);
 
+  // 6. Multi-teacher account creation, login, reset-password, and deletion
+  const createTeaRes = await worker.fetch(
+    new Request('https://officeedu-vn.votamlong.workers.dev/api/teacher/teachers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tea.token}` },
+      body: JSON.stringify({
+        username: 'gv_minhtran',
+        password: 'gvPass2026',
+        fullName: 'Thầy Trần Văn Minh',
+        department: 'Tổ Tin học THCS',
+      }),
+    }),
+    env
+  );
+  assert.equal(createTeaRes.status, 201);
+  const createdTea = await createTeaRes.json();
+
+  const newTeaLogin = await (
+    await worker.fetch(
+      new Request('https://officeedu-vn.votamlong.workers.dev/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'gv_minhtran', password: 'gvPass2026' }),
+      }),
+      env
+    )
+  ).json();
+  assert.equal(newTeaLogin.user.role, 'teacher');
+
+  const teaList = await (
+    await worker.fetch(
+      new Request('https://officeedu-vn.votamlong.workers.dev/api/teacher/teachers', {
+        headers: { Authorization: `Bearer ${newTeaLogin.token}` },
+      }),
+      env
+    )
+  ).json();
+  assert.ok(teaList.teachers.some((t) => t.username === 'gv_minhtran'));
+
+  const delTeaRes = await worker.fetch(
+    new Request(`https://officeedu-vn.votamlong.workers.dev/api/teacher/teachers/${createdTea.teacher.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${tea.token}` },
+    }),
+    env
+  );
+  assert.equal(delTeaRes.status, 200);
+
   console.log('GitHub Repo JSON Live DB test PASSED:', found);
 }
 
