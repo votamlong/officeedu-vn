@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { computeOfficeStudentAnalytics, buildFallbackTeamAnalysis } from '../../shared/studentAnalytics.js';
-import { normalizeAndVerifyOfficeExercise } from '../../shared/geminiAi.js';
+import { normalizeAndVerifyOfficeExercise, callGeminiStructured } from '../../shared/geminiAi.js';
 import { gradeSubmission } from '../../shared/autoGrader.js';
 import worker from '../../worker/index.js';
 
@@ -287,6 +287,45 @@ async function testWorkerEndpointsWithMockedGemini() {
   }
 }
 
+async function testGeminiCorsHeadersAndLocationErrors() {
+  let seenHeaders = null;
+  const mockOkFetch = async (_url, opts = {}) => {
+    seenHeaders = opts.headers || {};
+    return new Response(JSON.stringify({ output_text: '{"ok":true}' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  const okRes = await callGeminiStructured({
+    apiKey: 'AIzaTestKey',
+    model: 'gemini-4-hydrogen',
+    input: 'hi',
+    schema: { type: 'object', properties: { ok: { type: 'boolean' } } },
+    fetchImpl: mockOkFetch,
+  });
+  assert.equal(okRes.data.ok, true);
+  assert.equal('Api-Revision' in seenHeaders, false, 'Must NOT send Api-Revision so browser CORS preflight succeeds');
+
+  const mockLocationErrFetch = async () =>
+    new Response(JSON.stringify([{ error: { message: 'User location is not supported for the API use.' } }]), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  await assert.rejects(
+    () =>
+      callGeminiStructured({
+        apiKey: 'AIzaTestKey',
+        model: 'gemini-4-hydrogen',
+        input: 'hi',
+        schema: { type: 'object' },
+        fetchImpl: mockLocationErrFetch,
+      }),
+    /trình duyệt tại Việt Nam|Hồng Kông|User location is not supported/
+  );
+  console.log('Gemini CORS Header & Location Error handling test PASSED!');
+}
+
 testAnalyticsAndRanking();
 testNormalizationAndAutoGrader10();
+await testGeminiCorsHeadersAndLocationErrors();
 await testWorkerEndpointsWithMockedGemini();

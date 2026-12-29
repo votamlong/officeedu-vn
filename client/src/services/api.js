@@ -359,8 +359,19 @@ export const api = {
 
   async aiGenerateExercise(payload) {
     await initBackendMode();
-    if (useStaticFallback()) {
-      return generateOfficeExerciseWithGemini(payload);
+    const hasClientKey = Boolean(String(payload?.apiKey || '').trim());
+    // Call Gemini directly from the teacher's browser whenever a client key is provided
+    // so Cloudflare edge POPs in unsupported regions (e.g. HKG) never trigger geo-blocks.
+    if (useStaticFallback() || hasClientKey) {
+      try {
+        return await generateOfficeExerciseWithGemini(payload);
+      } catch (err) {
+        const msg = String(err?.message || '');
+        const isNetworkErr = err?.name === 'TypeError' || /failed to fetch|network/i.test(msg);
+        if (!isNetworkErr || useStaticFallback() || !backendState.hasServerGeminiKey) {
+          throw err;
+        }
+      }
     }
     return apiFetch('/api/teacher/ai/generate-problem', {
       method: 'POST',
@@ -370,6 +381,7 @@ export const api = {
 
   async aiAnalyzeStudents(payload) {
     await initBackendMode();
+    const hasClientKey = Boolean(String(payload?.apiKey || '').trim());
     if (useStaticFallback()) {
       const { analytics } = await staticStore.getTeacherAnalytics(getStoredToken(), {
         grade: payload.grade,
@@ -383,6 +395,28 @@ export const api = {
         gradeFilter: payload.grade,
       });
       return { ...res, analytics };
+    }
+    if (hasClientKey) {
+      const { analytics } = await this.getTeacherAnalytics({
+        grade: payload.grade,
+        className: payload.className,
+      });
+      try {
+        const res = await analyzeOfficeSelectionWithGemini({
+          apiKey: payload.apiKey,
+          model: payload.model,
+          analytics,
+          targetExam: payload.targetExam,
+          gradeFilter: payload.grade,
+        });
+        return { ...res, analytics };
+      } catch (err) {
+        const msg = String(err?.message || '');
+        const isNetworkErr = err?.name === 'TypeError' || /failed to fetch|network/i.test(msg);
+        if (!isNetworkErr || !backendState.hasServerGeminiKey) {
+          throw err;
+        }
+      }
     }
     return apiFetch('/api/teacher/ai/analyze-students', {
       method: 'POST',
