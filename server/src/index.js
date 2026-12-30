@@ -87,6 +87,7 @@ function formatExerciseRow(row) {
     starterState: JSON.parse(row.starter_json),
     solutionState: JSON.parse(row.solution_json),
     rubric: JSON.parse(row.rubric_json),
+    createdBy: row.created_by ?? null,
     createdAt: row.created_at,
   };
 }

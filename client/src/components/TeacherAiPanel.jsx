@@ -1,18 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Award,
+  Check,
   CheckCircle2,
+  Copy,
   Cpu,
+  ExternalLink,
   Eye,
   EyeOff,
   FileSpreadsheet,
   FileText,
   KeyRound,
+  Link2,
   Loader2,
   Presentation,
   RefreshCw,
   Save,
   Sparkles,
+  Trash2,
   TrendingDown,
   TrendingUp,
   Trophy,
@@ -23,6 +29,7 @@ import { APP_COLORS, DRIVE_FOLDERS, GRADES, LEVELS } from '@shared/constants.js'
 import { GEMINI_MODELS } from '@shared/geminiAi.js';
 import { buildFallbackTeamAnalysis } from '@shared/studentAnalytics.js';
 import { api } from '../services/api.js';
+import { buildOfficeExerciseLinks, copyTextToClipboard, isOfficeCustomExercise } from '../utils/exerciseLinks.js';
 
 const GEMINI_KEY_STORAGE = 'officeedu_gemini_key_v1';
 const GEMINI_MODEL_STORAGE = 'officeedu_gemini_model_v1';
@@ -56,8 +63,10 @@ export default function TeacherAiPanel({
   backendInfo,
   gradeFilter,
   classFilter,
+  exercises = [],
   onSwitchMode,
   onExercisePublished,
+  onExerciseDeleted,
   onNotice,
 }) {
   const [apiKey, setApiKey] = useState(() => localStorage.getItem(GEMINI_KEY_STORAGE) || '');
@@ -86,6 +95,8 @@ export default function TeacherAiPanel({
   const [genError, setGenError] = useState('');
   const [generatedBundle, setGeneratedBundle] = useState(null); // { exercise, verification, modelUsed }
   const [publishing, setPublishing] = useState(false);
+  const [publishedExercise, setPublishedExercise] = useState(null);
+  const [copiedKey, setCopiedKey] = useState('');
 
   const saveGeminiConfig = (nextKey, nextModel) => {
     const k = String(nextKey ?? apiKey).trim();
@@ -170,13 +181,31 @@ export default function TeacherAiPanel({
     }
   };
 
+  const handleCopyLink = async (text, key) => {
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((prev) => (prev === key ? '' : prev)), 2200);
+    }
+  };
+
+  const customExercises = useMemo(
+    () =>
+      [...(exercises || [])]
+        .filter((ex) => isOfficeCustomExercise(ex))
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))),
+    [exercises]
+  );
+
   const handlePublishExercise = async () => {
     if (!generatedBundle?.exercise) return;
     setPublishing(true);
     setGenError('');
     try {
-      await api.createExercise(generatedBundle.exercise);
-      onNotice?.(`Đã xuất bản bài tập "${generatedBundle.exercise.title}" lên kho bài tập cho học sinh làm bài!`);
+      const res = await api.createExercise({ ...generatedBundle.exercise, createdByAi: true });
+      const created = res?.exercise || generatedBundle.exercise;
+      setPublishedExercise(created);
+      onNotice?.(`Đã xuất bản bài tập "${created.title}" lên kho bài tập cho học sinh làm bài!`);
       setGeneratedBundle(null);
       await onExercisePublished?.();
     } catch (err) {
@@ -703,8 +732,52 @@ export default function TeacherAiPanel({
             </button>
           </form>
 
-          {/* Right Column: Live Preview & Auto-Grader Verification */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
+          {/* Right Column: Live Preview & Published Link Result */}
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7 space-y-4">
+            {publishedExercise && (() => {
+              const links = buildOfficeExerciseLinks(publishedExercise.id);
+              return (
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs space-y-2.5">
+                  <div className="flex items-center gap-2 font-bold text-[#16A34A]">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    Đã xuất bản bài &ldquo;{publishedExercise.title}&rdquo; — Link giao cho học sinh (Mã: <code>{publishedExercise.id}</code>):
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      readOnly
+                      value={links.studioUrl}
+                      onClick={(e) => e.target.select()}
+                      className="flex-1 min-w-[220px] rounded-xl border border-emerald-300 bg-white px-3 py-1.5 font-mono text-[11px] text-slate-800"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleCopyLink(links.studioUrl, `pub-studio-${publishedExercise.id}`)}
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#185ABD] px-3 py-1.5 font-bold text-white hover:bg-[#103E85]"
+                    >
+                      {copiedKey === `pub-studio-${publishedExercise.id}` ? (
+                        <><Check className="h-3.5 w-3.5" /> Đã chép Link</>
+                      ) : (
+                        <><Copy className="h-3.5 w-3.5" /> Sao chép Link</>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyLink(links.examUrl, `pub-exam-${publishedExercise.id}`)}
+                      className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      {copiedKey === `pub-exam-${publishedExercise.id}` ? '✓ Đã chép Link Thi' : 'Link Thi Office thật'}
+                    </button>
+                    <Link
+                      to={links.studioRoute}
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#16A34A] px-3 py-1.5 font-bold text-white hover:bg-emerald-700"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" /> Mở Studio ngay
+                    </Link>
+                  </div>
+                </div>
+              );
+            })()}
+
             {!generatedBundle ? (
               <div className="flex h-full min-h-[360px] flex-col items-center justify-center text-center text-slate-400">
                 <Wand2 className="mb-3 h-10 w-10 text-indigo-200" />
@@ -840,6 +913,100 @@ export default function TeacherAiPanel({
                     </div>
                   )}
                 </div>
+              </div>
+            )}
+          </div>
+
+          {/* Published AI & Teacher-created Exercises Link Manager */}
+          <div className="lg:col-span-12 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
+                  <Link2 className="h-4 w-4 text-[#185ABD]" />
+                  Danh sách Bài tập AI &amp; Giáo viên đã xuất bản ({customExercises.length})
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Kiểm soát toàn bộ đường link bài Word / Excel / PowerPoint đã tạo từ AI để gửi cho học sinh qua Zalo, Classroom hoặc mở làm thử trực tiếp.
+                </p>
+              </div>
+            </div>
+
+            {customExercises.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-500">
+                Chưa có bài tập AI / tùy chỉnh nào được xuất bản. Khi bạn bấm <strong>Xuất bản cho Học sinh</strong>, link bài tập sẽ tự lưu tại đây.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {customExercises.map((ex) => {
+                  const links = buildOfficeExerciseLinks(ex.id);
+                  return (
+                    <div
+                      key={ex.id}
+                      className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span
+                            className="rounded-lg px-2 py-0.5 font-bold text-white"
+                            style={{ backgroundColor: APP_COLORS[ex.app]?.primary }}
+                          >
+                            {APP_COLORS[ex.app]?.short} • Lớp {ex.grade}
+                          </span>
+                          <span className="rounded-md bg-indigo-100 text-[#185ABD] px-2 py-0.5 font-bold">
+                            {ex.createdByAi || String(ex.id || '').startsWith('ex-ai-') ? '🤖 AI Gemini tạo' : '✏️ GV tự tạo'}
+                          </span>
+                          <code className="text-[10px] text-slate-500">ID: {ex.id}</code>
+                        </div>
+                        <div className="font-bold text-sm text-slate-900 truncate">{ex.title}</div>
+                        <input
+                          readOnly
+                          value={links.studioUrl}
+                          onClick={(e) => e.target.select()}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-mono text-slate-700"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyLink(links.studioUrl, `ai-studio-${ex.id}`)}
+                          className="inline-flex items-center gap-1 rounded-xl bg-[#185ABD] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#103E85]"
+                        >
+                          {copiedKey === `ai-studio-${ex.id}` ? (
+                            <><Check className="h-3.5 w-3.5" /> Đã chép Link</>
+                          ) : (
+                            <><Copy className="h-3.5 w-3.5" /> Copy Link</>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyLink(links.examUrl, `ai-exam-${ex.id}`)}
+                          className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        >
+                          {copiedKey === `ai-exam-${ex.id}` ? '✓ Đã chép Thi' : 'Link Thi'}
+                        </button>
+                        <Link
+                          to={links.studioRoute}
+                          className="inline-flex items-center gap-1 rounded-xl bg-[#16A34A] px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" /> Mở bài
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (window.confirm(`Xóa bài tập "${ex.title}" khỏi hệ thống?`)) {
+                              await api.deleteExercise(ex.id);
+                              await onExerciseDeleted?.();
+                            }
+                          }}
+                          className="rounded-xl border border-red-200 bg-white p-2 text-[#DC2626] hover:bg-red-50"
+                          title="Xóa bài tập"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

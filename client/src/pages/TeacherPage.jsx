@@ -1,9 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  Check,
+  Copy,
   Download,
+  ExternalLink,
   FilePlus2,
   FolderUp,
   KeyRound,
+  Link2,
   Pencil,
   Plus,
   ShieldCheck,
@@ -19,6 +24,7 @@ import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
 import TeacherAiPanel from '../components/TeacherAiPanel.jsx';
+import { buildOfficeExerciseLinks, copyTextToClipboard, isOfficeCustomExercise } from '../utils/exerciseLinks.js';
 
 export default function TeacherPage() {
   const { user, backendInfo } = useAuth();
@@ -47,6 +53,10 @@ export default function TeacherPage() {
 
   // Exercise modal/form
   const [editingEx, setEditingEx] = useState(null);
+  const [exFilter, setExFilter] = useState('all'); // 'all' | 'custom' | 'seed'
+  const [exQuery, setExQuery] = useState('');
+  const [copiedExKey, setCopiedExKey] = useState('');
+  const [lastCreatedExercise, setLastCreatedExercise] = useState(null);
   const [exForm, setExForm] = useState({
     title: '',
     app: 'word',
@@ -92,6 +102,32 @@ export default function TeacherPage() {
     }
   }, [user, gradeFilter, classFilter]);
 
+  const customExercisesCount = useMemo(
+    () => exercises.filter((ex) => isOfficeCustomExercise(ex)).length,
+    [exercises]
+  );
+
+  const visibleExercises = useMemo(() => {
+    const q = exQuery.trim().toLowerCase();
+    return [...exercises]
+      .sort((a, b) => {
+        const aC = isOfficeCustomExercise(a) ? 1 : 0;
+        const bC = isOfficeCustomExercise(b) ? 1 : 0;
+        if (aC !== bC) return bC - aC;
+        if (aC && bC) return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+        return 0;
+      })
+      .filter((ex) => {
+        if (exFilter === 'custom' && !isOfficeCustomExercise(ex)) return false;
+        if (exFilter === 'seed' && isOfficeCustomExercise(ex)) return false;
+        if (!q) return true;
+        return (
+          String(ex.title || '').toLowerCase().includes(q) ||
+          String(ex.id || '').toLowerCase().includes(q)
+        );
+      });
+  }, [exercises, exFilter, exQuery]);
+
   if (!user || user.role !== 'teacher') {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
@@ -103,8 +139,17 @@ export default function TeacherPage() {
     );
   }
 
+  const handleCopyExLink = async (text, key) => {
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setCopiedExKey(key);
+      setTimeout(() => setCopiedExKey((prev) => (prev === key ? '' : prev)), 2200);
+    }
+  };
+
   const handleSaveExercise = async (e) => {
     e.preventDefault();
+    setLastCreatedExercise(null);
     const payload = {
       title: exForm.title,
       app: exForm.app,
@@ -120,7 +165,8 @@ export default function TeacherPage() {
       await api.updateExercise(editingEx.id, payload);
       setNotice('Đã cập nhật bài tập thành công!');
     } else {
-      await api.createExercise(payload);
+      const res = await api.createExercise(payload);
+      if (res?.exercise) setLastCreatedExercise(res.exercise);
       setNotice('Đã thêm bài tập mới thành công!');
     }
     setEditingEx(null);
@@ -366,8 +412,10 @@ export default function TeacherPage() {
           backendInfo={backendInfo}
           gradeFilter={gradeFilter}
           classFilter={classFilter}
+          exercises={exercises}
           onSwitchMode={(nextTab) => setTab(nextTab)}
           onExercisePublished={loadExercises}
+          onExerciseDeleted={loadExercises}
           onNotice={(msg) => setNotice(msg)}
         />
       )}
@@ -456,53 +504,168 @@ export default function TeacherPage() {
                 </button>
               )}
             </div>
+
+            {lastCreatedExercise && (() => {
+              const links = buildOfficeExerciseLinks(lastCreatedExercise.id);
+              return (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs space-y-2">
+                  <div className="font-bold text-[#16A34A]">
+                    ✓ Đã thêm &ldquo;{lastCreatedExercise.title}&rdquo; — Link giao học sinh:
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyExLink(links.studioUrl, `new-${lastCreatedExercise.id}`)}
+                      className="rounded-lg bg-[#185ABD] px-2.5 py-1 text-[11px] font-bold text-white"
+                    >
+                      {copiedExKey === `new-${lastCreatedExercise.id}` ? '✓ Đã chép Link' : 'Sao chép Link'}
+                    </button>
+                    <Link
+                      to={links.studioRoute}
+                      className="rounded-lg bg-[#16A34A] px-2.5 py-1 text-[11px] font-bold text-white"
+                    >
+                      Mở bài ngay
+                    </Link>
+                  </div>
+                </div>
+              );
+            })()}
           </form>
 
-          <div className="space-y-3 lg:col-span-7">
-            {exercises.map((ex) => (
-              <div
-                key={ex.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-              >
-                <div>
-                  <span
-                    className="rounded-lg px-2 py-0.5 text-[10px] font-bold text-white"
-                    style={{ backgroundColor: APP_COLORS[ex.app]?.primary }}
-                  >
-                    {APP_COLORS[ex.app]?.short} • Lớp {ex.grade}
-                  </span>
-                  <h3 className="mt-1 text-sm font-bold text-slate-900">{ex.title}</h3>
-                  <p className="text-[11px] text-slate-500">{ex.folderId}</p>
-                </div>
-                <div className="flex items-center gap-1.5">
+          <div className="space-y-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-base font-bold text-slate-900 flex items-center gap-1.5">
+                <Link2 className="h-4 w-4 text-[#185ABD]" />
+                Quản lý Bài tập &amp; Link giao bài ({visibleExercises.length})
+              </h2>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                {[
+                  { id: 'all', label: `Tất cả (${exercises.length})` },
+                  { id: 'custom', label: `🤖 Bài AI / GV (${customExercisesCount})` },
+                  { id: 'seed', label: 'Bài PPCT mặc định' },
+                ].map((f) => (
                   <button
-                    onClick={() => {
-                      setEditingEx(ex);
-                      setExForm({
-                        title: ex.title,
-                        app: ex.app,
-                        grade: ex.grade,
-                        level: ex.level,
-                        folderId: ex.folderId,
-                        description: ex.description,
-                        xpReward: ex.xpReward,
-                        durationMinutes: ex.durationMinutes,
-                        tasksText: (ex.tasks || []).join('\n'),
-                      });
-                    }}
-                    className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-[#185ABD]"
+                    key={f.id}
+                    type="button"
+                    onClick={() => setExFilter(f.id)}
+                    className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                      exFilter === f.id
+                        ? 'bg-[#185ABD] text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
                   >
-                    <Pencil className="h-4 w-4" />
+                    {f.label}
                   </button>
-                  <button
-                    onClick={() => handleDeleteExercise(ex.id)}
-                    className="rounded-lg p-2 text-slate-500 hover:bg-red-50 hover:text-[#DC2626]"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
+                ))}
               </div>
-            ))}
+            </div>
+
+            <input
+              type="text"
+              value={exQuery}
+              onChange={(e) => setExQuery(e.target.value)}
+              placeholder="Tìm theo tên bài tập hoặc mã ID..."
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+            />
+
+            <div className="max-h-[600px] space-y-2.5 overflow-y-auto pr-1">
+              {visibleExercises.map((ex) => {
+                const links = buildOfficeExerciseLinks(ex.id);
+                const isCustom = isOfficeCustomExercise(ex);
+                return (
+                  <div
+                    key={ex.id}
+                    className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className="rounded-lg px-2 py-0.5 text-[10px] font-bold text-white"
+                            style={{ backgroundColor: APP_COLORS[ex.app]?.primary }}
+                          >
+                            {APP_COLORS[ex.app]?.short} • Lớp {ex.grade}
+                          </span>
+                          {isCustom && (
+                            <span className="rounded-md bg-indigo-100 text-[#185ABD] px-2 py-0.5 text-[10px] font-bold">
+                              {ex.createdByAi || String(ex.id || '').startsWith('ex-ai-') ? '🤖 AI Gemini tạo' : '✏️ GV tự tạo'}
+                            </span>
+                          )}
+                          <span className="text-[11px] text-slate-500">{ex.folderId}</span>
+                        </div>
+                        <h3 className="mt-1 text-sm font-bold text-slate-900">{ex.title}</h3>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => {
+                            setEditingEx(ex);
+                            setExForm({
+                              title: ex.title,
+                              app: ex.app,
+                              grade: ex.grade,
+                              level: ex.level,
+                              folderId: ex.folderId,
+                              description: ex.description,
+                              xpReward: ex.xpReward,
+                              durationMinutes: ex.durationMinutes,
+                              tasksText: (ex.tasks || []).join('\n'),
+                            });
+                          }}
+                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-blue-50 hover:text-[#185ABD]"
+                          title="Sửa bài tập"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (window.confirm(`Xóa bài "${ex.title}"?`)) {
+                              handleDeleteExercise(ex.id);
+                            }
+                          }}
+                          className="rounded-lg border border-red-200 bg-white p-1.5 text-slate-500 hover:bg-red-50 hover:text-[#DC2626]"
+                          title="Xóa bài tập"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        readOnly
+                        value={links.studioUrl}
+                        onClick={(e) => e.target.select()}
+                        className="flex-1 min-w-[200px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-mono text-slate-700"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleCopyExLink(links.studioUrl, `list-studio-${ex.id}`)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#185ABD] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#103E85]"
+                      >
+                        {copiedExKey === `list-studio-${ex.id}` ? (
+                          <><Check className="h-3 w-3" /> Đã chép</>
+                        ) : (
+                          <><Copy className="h-3 w-3" /> Copy Link</>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyExLink(links.examUrl, `list-exam-${ex.id}`)}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        {copiedExKey === `list-exam-${ex.id}` ? '✓ Đã chép Thi' : 'Link Thi'}
+                      </button>
+                      <Link
+                        to={links.studioRoute}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#16A34A] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                      >
+                        <ExternalLink className="h-3 w-3" /> Mở bài
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

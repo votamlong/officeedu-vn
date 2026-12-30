@@ -240,6 +240,8 @@ export const staticStore = {
       folderId: payload.folderId || '07-DU-AN-THUC-HANH',
       ppctRef: payload.ppctRef || '',
       createdByAi: Boolean(payload.createdByAi),
+      createdBy: userId,
+      createdAt: new Date().toISOString(),
       title: payload.title,
       description: payload.description || '',
       xpReward: Number(payload.xpReward || 80),

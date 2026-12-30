@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { APP_COLORS, GRADES, LEVELS } from '@shared/constants.js';
 import { api } from '../services/api.js';
+import { isOfficeCustomExercise } from '../utils/exerciseLinks.js';
 
 export default function PracticeHubPage() {
   const [searchParams] = useSearchParams();
@@ -21,18 +22,27 @@ export default function PracticeHubPage() {
   const [appFilter, setAppFilter] = useState(searchParams.get('app') || 'all');
   const [gradeFilter, setGradeFilter] = useState(searchParams.get('grade') || 'all');
   const [levelFilter, setLevelFilter] = useState(searchParams.get('level') || 'all');
+  const [aiOnly, setAiOnly] = useState(false);
   const [examMode, setExamMode] = useState(false);
 
   useEffect(() => {
     api.getExercises().then((data) => setExercises(data.exercises || []));
   }, []);
 
-  const filtered = exercises.filter((ex) => {
-    if (appFilter !== 'all' && ex.app !== appFilter) return false;
-    if (gradeFilter !== 'all' && Number(ex.grade) !== Number(gradeFilter)) return false;
-    if (levelFilter !== 'all' && ex.level !== levelFilter) return false;
-    return true;
-  });
+  const filtered = [...exercises]
+    .filter((ex) => {
+      if (appFilter !== 'all' && ex.app !== appFilter) return false;
+      if (gradeFilter !== 'all' && Number(ex.grade) !== Number(gradeFilter)) return false;
+      if (levelFilter !== 'all' && ex.level !== levelFilter) return false;
+      if (aiOnly && !isOfficeCustomExercise(ex)) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const aC = isOfficeCustomExercise(a) ? 1 : 0;
+      const bC = isOfficeCustomExercise(b) ? 1 : 0;
+      if (aC !== bC) return bC - aC;
+      return 0;
+    });
 
   const AppIcon = ({ app }) => {
     if (app === 'word') return <FileText className="h-5 w-5" />;
@@ -113,13 +123,23 @@ export default function PracticeHubPage() {
             onChange={(e) => setLevelFilter(e.target.value)}
             className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700"
           >
-            <option value="all">Mọi cấp độ</option>
+              <option value="all">Mọi cấp độ</option>
             {LEVELS.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.label}
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={() => setAiOnly((v) => !v)}
+            className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+              aiOnly ? 'bg-[#185ABD] text-white shadow-sm' : 'bg-indigo-50 text-[#185ABD] hover:bg-indigo-100'
+            }`}
+          >
+            {aiOnly ? '✓ Đang lọc Bài GV / AI' : '🤖 Bài GV / AI giao'}
+          </button>
         </div>
       </div>
 
@@ -166,9 +186,9 @@ export default function PracticeHubPage() {
                       {ex.ppctRef}
                     </span>
                   )}
-                  {(ex.createdByAi || String(ex.id || '').startsWith('ex-ai-')) && (
+                  {isOfficeCustomExercise(ex) && (
                     <span className="inline-block rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-[#185ABD]">
-                      GV / AI Gemini
+                      🤖 GV / AI giao
                     </span>
                   )}
                 </div>

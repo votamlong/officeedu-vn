@@ -300,6 +300,9 @@ export async function handleGithubDbApi({
       starterState,
       solutionState: body.solutionState || starterState,
       rubric: body.rubric || (body.app === 'word' ? { requiredFont: 'Times New Roman', requiredKeywords: [body.title] } : body.app === 'excel' ? { formulaChecks: [] } : { minSlides: 1, checkNoOverflow: true }),
+      createdBy: authUser.id,
+      createdByAi: Boolean(body.createdByAi),
+      createdAt: new Date().toISOString(),
     };
 
     await gh.mutateDb((db) => {
